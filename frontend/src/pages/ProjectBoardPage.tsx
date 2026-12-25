@@ -91,7 +91,23 @@ export function ProjectBoardPage() {
         method: "PATCH",
         body: JSON.stringify({ status, position }),
       }),
-    onSuccess: () => {
+    onMutate: async ({ taskId, status, position }) => {
+      await queryClient.cancelQueries({ queryKey: ["project-tasks", projectId] })
+      const previous = queryClient.getQueryData<Task[]>(["project-tasks", projectId])
+      if (previous) {
+        queryClient.setQueryData<Task[]>(
+          ["project-tasks", projectId],
+          previous.map((t) => (t.id === taskId ? { ...t, status, position } : t)),
+        )
+      }
+      return { previous }
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.previous) {
+        queryClient.setQueryData(["project-tasks", projectId], ctx.previous)
+      }
+    },
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["project-tasks", projectId] })
       queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] })
     },
