@@ -66,7 +66,7 @@ export function GlobalCommandPalette({ open, onClose }: GlobalCommandPaletteProp
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-background/80 px-4 pt-16 backdrop-blur-xs sm:pt-24"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/20 px-4 pt-16 sm:pt-24"
       role="dialog"
       aria-modal="true"
       aria-label="Global Command Palette"

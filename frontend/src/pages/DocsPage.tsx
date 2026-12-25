@@ -10,6 +10,8 @@ import {
   FolderKanban,
   Image,
   LayoutList,
+  Maximize2,
+  Minimize2,
   Plus,
   Save,
   Star,
@@ -49,6 +51,7 @@ export function DocsPage() {
   const [editorMode, setEditorMode] = useState<"blocks" | "markdown">("blocks")
   const [saveState, setSaveState] = useState<"saved" | "dirty" | "saving" | "conflict">("saved")
   const [coverMenuOpen, setCoverMenuOpen] = useState(false)
+  const [fullWidth, setFullWidth] = useState(true)
   const versionRef = useRef<number>(1)
 
   const { data: tree } = useQuery({
@@ -230,7 +233,7 @@ export function DocsPage() {
   }
 
   return (
-    <article className="mx-auto max-w-4xl overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm">
+    <article className="w-full overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm">
       {/* Page Cover */}
       {coverUrl && (
         <div className="h-36 w-full border-b border-border" style={{ background: coverUrl }} />
@@ -296,6 +299,20 @@ export function DocsPage() {
               <span>MD</span>
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setFullWidth((w) => !w)}
+            aria-label={fullWidth ? "Switch to standard page width" : "Switch to full page width"}
+            title={fullWidth ? "Standard width" : "Full width"}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            {fullWidth ? (
+              <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
 
           <button
             type="button"
@@ -376,8 +393,12 @@ export function DocsPage() {
         </div>
       </div>
 
-      {/* Main Notion Page Body */}
-      <div className="mx-auto max-w-3xl space-y-6 px-5 py-7 sm:px-10">
+      {/* Main Notion Page Body (Full-Width by default, toggleable to Standard) */}
+      <div
+        className={`mx-auto space-y-6 px-5 py-7 transition-all sm:px-10 ${
+          fullWidth ? "max-w-none" : "max-w-3xl"
+        }`}
+      >
         {saveState === "conflict" && (
           <Alert variant="destructive">
             <AlertTitle>Version conflict</AlertTitle>

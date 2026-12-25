@@ -490,7 +490,7 @@ export function AppShell() {
           aria-label="Mobile navigation"
         >
           <div
-            className="fixed inset-0 bg-background/80 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/25"
             onClick={() => setMobileMenuOpen(false)}
           />
           <div className="relative z-10 flex w-72 max-w-[85vw] flex-col border-r border-border bg-sidebar text-sidebar-foreground">
@@ -653,8 +653,8 @@ export function AppShell() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-x-hidden px-4 py-5 pb-20 sm:px-6 lg:pb-8">
-          <div className="mx-auto w-full max-w-[1440px]">
+        <main className="flex-1 overflow-x-hidden px-3 py-4 pb-20 sm:px-5 lg:pb-6">
+          <div className="w-full">
             <Outlet />
           </div>
         </main>
@@ -689,7 +689,7 @@ export function AppShell() {
 
       {shortcutsOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 px-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 px-4"
           role="dialog"
           aria-modal="true"
           aria-label="Keyboard shortcuts"
