@@ -7,8 +7,8 @@ use crate::application::IdentityUseCases;
 use crate::infrastructure::{
     Argon2PasswordHasher, InMemoryIdentityRepository, PostgresIdentityRepository,
 };
-use axum::Router;
-use shared_kernel::{JwtConfig, JwtService};
+use axum::{http::StatusCode, routing::get, Json, Router};
+use shared_kernel::{check_pg_health, ApiResponse, JwtConfig, JwtService, ReadinessResponse};
 use sqlx::PgPool;
 use std::sync::Arc;
 
@@ -16,7 +16,15 @@ pub fn build_router() -> Router {
     let repo = Arc::new(InMemoryIdentityRepository::new());
     let hasher = Arc::new(Argon2PasswordHasher);
     let jwt = JwtService::new(JwtConfig::from_env());
-    presentation::router(IdentityUseCases::new(repo, hasher, jwt))
+    presentation::router(IdentityUseCases::new(repo, hasher, jwt)).route(
+        "/ready",
+        get(|| async {
+            Json(ApiResponse::ok(ReadinessResponse::ready(
+                "identity-service",
+                "memory",
+            )))
+        }),
+    )
 }
 
 pub fn build_api_router() -> Router {
@@ -27,10 +35,36 @@ pub fn build_api_router() -> Router {
 }
 
 pub fn build_router_with_pool(pool: PgPool) -> Router {
-    let repo = Arc::new(PostgresIdentityRepository::new(pool));
+    let repo = Arc::new(PostgresIdentityRepository::new(pool.clone()));
     let hasher = Arc::new(Argon2PasswordHasher);
     let jwt = JwtService::new(JwtConfig::from_env());
-    presentation::router(IdentityUseCases::new(repo, hasher, jwt))
+    presentation::router(IdentityUseCases::new(repo, hasher, jwt)).route(
+        "/ready",
+        get(move || {
+            let pool = pool.clone();
+            async move {
+                match check_pg_health(&pool).await {
+                    Ok(()) => (
+                        StatusCode::OK,
+                        Json(ApiResponse::ok(ReadinessResponse::ready(
+                            "identity-service",
+                            "postgres",
+                        ))),
+                    ),
+                    Err(_) => (
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        Json(ApiResponse::ok(ReadinessResponse {
+                            service: "identity-service".into(),
+                            status: "degraded".into(),
+                            storage: "postgres".into(),
+                            version: env!("CARGO_PKG_VERSION").into(),
+                            timestamp: chrono::Utc::now(),
+                        })),
+                    ),
+                }
+            }
+        }),
+    )
 }
 
 pub fn build_api_router_with_pool(pool: PgPool) -> Router {
