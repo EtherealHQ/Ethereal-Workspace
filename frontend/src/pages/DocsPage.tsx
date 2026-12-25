@@ -233,7 +233,11 @@ export function DocsPage() {
   }
 
   return (
-    <article className="w-full overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm">
+    <article
+      className={`mx-auto w-full overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm transition-all ${
+        fullWidth ? "max-w-none" : "max-w-4xl"
+      }`}
+    >
       {/* Page Cover */}
       {coverUrl && (
         <div className="h-36 w-full border-b border-border" style={{ background: coverUrl }} />
