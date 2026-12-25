@@ -1,0 +1,542 @@
+import { useEffect, useState, type FormEvent } from "react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  CheckSquare,
+  MessageSquare,
+  Plus,
+  Send,
+  Square,
+  Tag,
+  Trash2,
+  X,
+} from "lucide-react"
+import { Badge, Button, Input } from "@etherealui/react"
+import { apiRequest } from "@/lib/api"
+import { MarkdownPreview } from "@/lib/markdown"
+import type { Label, TaskDetailView, TaskPriority, TaskStatus } from "@/lib/types"
+
+interface TaskDetailDrawerProps {
+  taskId: string | null
+  projectId: string
+  onClose: () => void
+}
+
+const STATUS_OPTIONS: Array<{ value: TaskStatus; label: string }> = [
+  { value: "backlog", label: "Backlog" },
+  { value: "todo", label: "To Do" },
+  { value: "in_progress", label: "In Progress" },
+  { value: "in_review", label: "In Review" },
+  { value: "done", label: "Done" },
+]
+
+const PRIORITY_OPTIONS: Array<{ value: TaskPriority; label: string }> = [
+  { value: "urgent", label: "Urgent" },
+  { value: "high", label: "High" },
+  { value: "medium", label: "Medium" },
+  { value: "low", label: "Low" },
+]
+
+export function TaskDetailDrawer({ taskId, projectId, onClose }: TaskDetailDrawerProps) {
+  const queryClient = useQueryClient()
+  const [title, setTitle] = useState("")
+  const [description, setDescription] = useState("")
+  const [assigneeName, setAssigneeName] = useState("")
+  const [dueDate, setDueDate] = useState("")
+  const [descTab, setDescTab] = useState<"edit" | "preview">("edit")
+  const [newSubtask, setNewSubtask] = useState("")
+  const [newComment, setNewComment] = useState("")
+  const [newLabelName, setNewLabelName] = useState("")
+
+  const { data: detail, isLoading } = useQuery({
+    queryKey: ["task-detail", taskId],
+    queryFn: () => apiRequest<TaskDetailView>(`/tasks/${taskId}`),
+    enabled: Boolean(taskId),
+  })
+
+  const { data: allLabels } = useQuery({
+    queryKey: ["labels"],
+    queryFn: () => apiRequest<Label[]>("/labels"),
+    enabled: Boolean(taskId),
+  })
+
+  useEffect(() => {
+    if (detail?.task) {
+      setTitle(detail.task.title)
+      setDescription(detail.task.description_md)
+      setAssigneeName(detail.task.assignee_name || "")
+      setDueDate(detail.task.due_date ? detail.task.due_date.slice(0, 10) : "")
+    }
+  }, [detail])
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && taskId) onClose()
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [taskId, onClose])
+
+  const invalidateAll = () => {
+    queryClient.invalidateQueries({ queryKey: ["task-detail", taskId] })
+    queryClient.invalidateQueries({ queryKey: ["project-tasks", projectId] })
+    queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] })
+  }
+
+  const updateTaskMutation = useMutation({
+    mutationFn: (payload: Record<string, unknown>) =>
+      apiRequest(`/tasks/${taskId}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: invalidateAll,
+  })
+
+  const deleteTaskMutation = useMutation({
+    mutationFn: () => apiRequest(`/tasks/${taskId}`, { method: "DELETE" }),
+    onSuccess: () => {
+      invalidateAll()
+      onClose()
+    },
+  })
+
+  const addSubtaskMutation = useMutation({
+    mutationFn: (subTitle: string) =>
+      apiRequest(`/tasks/${taskId}/subtasks`, {
+        method: "POST",
+        body: JSON.stringify({ title: subTitle }),
+      }),
+    onSuccess: () => {
+      setNewSubtask("")
+      invalidateAll()
+    },
+  })
+
+  const toggleSubtaskMutation = useMutation({
+    mutationFn: ({ subId, is_completed }: { subId: string; is_completed: boolean }) =>
+      apiRequest(`/tasks/${taskId}/subtasks/${subId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_completed }),
+      }),
+    onSuccess: invalidateAll,
+  })
+
+  const deleteSubtaskMutation = useMutation({
+    mutationFn: (subId: string) =>
+      apiRequest(`/tasks/${taskId}/subtasks/${subId}`, { method: "DELETE" }),
+    onSuccess: invalidateAll,
+  })
+
+  const addCommentMutation = useMutation({
+    mutationFn: (body_md: string) =>
+      apiRequest(`/tasks/${taskId}/comments`, {
+        method: "POST",
+        body: JSON.stringify({ body_md }),
+      }),
+    onSuccess: () => {
+      setNewComment("")
+      invalidateAll()
+    },
+  })
+
+  const createLabelMutation = useMutation({
+    mutationFn: (name: string) =>
+      apiRequest<Label>("/labels", {
+        method: "POST",
+        body: JSON.stringify({ name, color: "#6366f1" }),
+      }),
+    onSuccess: (created) => {
+      setNewLabelName("")
+      queryClient.invalidateQueries({ queryKey: ["labels"] })
+      if (detail) {
+        const nextIds = Array.from(new Set([...detail.task.label_ids, created.id]))
+        updateTaskMutation.mutate({ label_ids: nextIds })
+      }
+    },
+  })
+
+  if (!taskId) return null
+
+  const completedSubtasks = detail?.subtasks.filter((s) => s.is_completed).length ?? 0
+  const totalSubtasks = detail?.subtasks.length ?? 0
+
+  const handleSaveDetails = (e: FormEvent) => {
+    e.preventDefault()
+    updateTaskMutation.mutate({
+      title,
+      description_md: description,
+      assignee_name: assigneeName || undefined,
+      due_date: dueDate ? `${dueDate}T17:00:00Z` : undefined,
+    })
+  }
+
+  const toggleLabel = (labelId: string) => {
+    if (!detail) return
+    const exists = detail.task.label_ids.includes(labelId)
+    const nextIds = exists
+      ? detail.task.label_ids.filter((id) => id !== labelId)
+      : [...detail.task.label_ids, labelId]
+    updateTaskMutation.mutate({ label_ids: nextIds })
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-background/70 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Task details"
+      onClick={onClose}
+    >
+      <div
+        className="flex h-full w-full max-w-xl flex-col border-l border-border bg-card text-card-foreground shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
+          <div className="flex items-center gap-2">
+            <Badge variant="outline">{detail?.task.identifier || "Loading..."}</Badge>
+            {updateTaskMutation.isPending && (
+              <span className="text-xs text-muted-foreground">Saving...</span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => deleteTaskMutation.mutate()}
+              aria-label="Delete task"
+              title="Delete task"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close task drawer"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 space-y-6 overflow-y-auto p-5">
+          {isLoading || !detail ? (
+            <p className="text-sm text-muted-foreground">Loading task details...</p>
+          ) : (
+            <>
+              <form onSubmit={handleSaveDetails} className="space-y-4">
+                <div>
+                  <label htmlFor="task-title" className="sr-only">
+                    Task title
+                  </label>
+                  <Input
+                    id="task-title"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    className="text-base font-semibold"
+                  />
+                </div>
+
+                {/* Status, Priority, Assignee, Due Date */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                      Status
+                    </label>
+                    <select
+                      value={detail.task.status}
+                      onChange={(e) =>
+                        updateTaskMutation.mutate({ status: e.target.value as TaskStatus })
+                      }
+                      aria-label="Task status"
+                      className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+                    >
+                      {STATUS_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                      Priority
+                    </label>
+                    <select
+                      value={detail.task.priority}
+                      onChange={(e) =>
+                        updateTaskMutation.mutate({ priority: e.target.value as TaskPriority })
+                      }
+                      aria-label="Task priority"
+                      className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+                    >
+                      {PRIORITY_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="task-assignee"
+                      className="mb-1 block text-xs font-medium text-muted-foreground"
+                    >
+                      Assignee
+                    </label>
+                    <Input
+                      id="task-assignee"
+                      value={assigneeName}
+                      onChange={(e) => setAssigneeName(e.target.value)}
+                      placeholder="Unassigned"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="task-due"
+                      className="mb-1 block text-xs font-medium text-muted-foreground"
+                    >
+                      Due date
+                    </label>
+                    <Input
+                      id="task-due"
+                      type="date"
+                      value={dueDate}
+                      onChange={(e) => setDueDate(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {/* Labels */}
+                <div>
+                  <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                    <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Labels</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {allLabels?.map((label) => {
+                      const active = detail.task.label_ids.includes(label.id)
+                      return (
+                        <button
+                          key={label.id}
+                          type="button"
+                          onClick={() => toggleLabel(label.id)}
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            active
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-muted text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {label.name}
+                        </button>
+                      )
+                    })}
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="text"
+                        value={newLabelName}
+                        onChange={(e) => setNewLabelName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && newLabelName.trim()) {
+                            e.preventDefault()
+                            createLabelMutation.mutate(newLabelName.trim())
+                          }
+                        }}
+                        placeholder="+ Add label"
+                        aria-label="New label name"
+                        className="h-7 w-28 rounded-lg border border-border bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Markdown Description */}
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label
+                      htmlFor="task-desc"
+                      className="text-xs font-medium text-muted-foreground"
+                    >
+                      Description (Markdown)
+                    </label>
+                    <div className="flex gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setDescTab("edit")}
+                        className={`rounded-lg px-2 py-0.5 text-xs ${
+                          descTab === "edit"
+                            ? "bg-muted font-medium text-foreground"
+                            : "text-muted-foreground"
+                        }`}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDescTab("preview")}
+                        className={`rounded-lg px-2 py-0.5 text-xs ${
+                          descTab === "preview"
+                            ? "bg-muted font-medium text-foreground"
+                            : "text-muted-foreground"
+                        }`}
+                      >
+                        Preview
+                      </button>
+                    </div>
+                  </div>
+
+                  {descTab === "edit" ? (
+                    <textarea
+                      id="task-desc"
+                      rows={5}
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      placeholder="Write technical notes, acceptance criteria, or markdown checklists..."
+                      className="w-full rounded-xl border border-border bg-background p-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                    />
+                  ) : (
+                    <div className="min-h-28 rounded-xl border border-border bg-background p-3">
+                      <MarkdownPreview content={description} />
+                    </div>
+                  )}
+                </div>
+
+                <Button type="submit" variant="primary" size="sm" className="min-h-9">
+                  Save Changes
+                </Button>
+              </form>
+
+              {/* Subtasks Checklist */}
+              <section className="border-t border-border pt-5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Subtasks ({completedSubtasks}/{totalSubtasks})
+                  </h3>
+                </div>
+
+                {totalSubtasks > 0 && (
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full bg-primary transition-all"
+                      style={{ width: `${Math.round((completedSubtasks / totalSubtasks) * 100)}%` }}
+                    />
+                  </div>
+                )}
+
+                <ul className="mt-3 space-y-1.5">
+                  {detail.subtasks.map((sub) => (
+                    <li
+                      key={sub.id}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background px-3 py-2 text-sm"
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          toggleSubtaskMutation.mutate({
+                            subId: sub.id,
+                            is_completed: !sub.is_completed,
+                          })
+                        }
+                        className="flex flex-1 items-center gap-2 text-left"
+                      >
+                        {sub.is_completed ? (
+                          <CheckSquare className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                        ) : (
+                          <Square className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        )}
+                        <span className={sub.is_completed ? "line-through text-muted-foreground" : ""}>
+                          {sub.title}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteSubtaskMutation.mutate(sub.id)}
+                        aria-label={`Delete subtask ${sub.title}`}
+                        className="text-muted-foreground hover:text-destructive"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    if (newSubtask.trim()) addSubtaskMutation.mutate(newSubtask.trim())
+                  }}
+                  className="mt-3 flex gap-2"
+                >
+                  <Input
+                    value={newSubtask}
+                    onChange={(e) => setNewSubtask(e.target.value)}
+                    placeholder="Add a checklist subtask..."
+                    aria-label="New subtask"
+                    className="flex-1"
+                  />
+                  <Button type="submit" variant="outline" size="sm" className="min-h-10 gap-1">
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Add</span>
+                  </Button>
+                </form>
+              </section>
+
+              {/* Comments Thread */}
+              <section className="border-t border-border pt-5">
+                <div className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Comments ({detail.comments.length})</span>
+                </div>
+
+                <div className="space-y-3">
+                  {detail.comments.map((c) => (
+                    <div
+                      key={c.id}
+                      className="rounded-xl border border-border bg-background p-3 text-sm"
+                    >
+                      <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
+                        <span className="font-medium text-foreground">{c.author_name}</span>
+                        <span>{new Date(c.created_at).toLocaleString()}</span>
+                      </div>
+                      <MarkdownPreview content={c.body_md} />
+                    </div>
+                  ))}
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    if (newComment.trim()) addCommentMutation.mutate(newComment.trim())
+                  }}
+                  className="mt-3 flex gap-2"
+                >
+                  <Input
+                    value={newComment}
+                    onChange={(e) => setNewComment(e.target.value)}
+                    placeholder="Write a comment (Markdown supported)..."
+                    aria-label="Add comment"
+                    className="flex-1"
+                  />
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    className="min-h-10 gap-1"
+                    disabled={addCommentMutation.isPending}
+                  >
+                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Post</span>
+                  </Button>
+                </form>
+              </section>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

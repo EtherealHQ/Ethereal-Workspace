@@ -5,6 +5,7 @@ import { AppShell } from "@/components/layout/AppShell"
 import { LoginPage } from "@/pages/LoginPage"
 import { DashboardPage } from "@/pages/DashboardPage"
 import { ProjectsPage } from "@/pages/ProjectsPage"
+import { ProjectBoardPage } from "@/pages/ProjectBoardPage"
 import { DocsPage } from "@/pages/DocsPage"
 import { SettingsPage } from "@/pages/SettingsPage"
 
@@ -45,7 +46,7 @@ export function App() {
             <Route element={<ProtectedRoutes />}>
               <Route path="/" element={<DashboardPage />} />
               <Route path="/projects" element={<ProjectsPage />} />
-              <Route path="/projects/:projectId" element={<ProjectsPage />} />
+              <Route path="/projects/:projectId" element={<ProjectBoardPage />} />
               <Route path="/docs" element={<DocsPage />} />
               <Route path="/docs/:docId" element={<DocsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
