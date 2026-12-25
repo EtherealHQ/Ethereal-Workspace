@@ -4,7 +4,8 @@ import { FlaskConical, Layers, Moon, Sun } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle, Button, Input } from "@etherealui/react"
 import { useAuth } from "@/context/AuthContext"
 import { ApiError } from "@/lib/api"
-import { applyThemeMode, getStoredThemeMode, type ThemeMode } from "@/lib/theme"
+import { getSavedDarkMode, setDarkModePreference } from "@/lib/theme"
+import { ThemePickerPopover } from "@/components/theme/ThemePickerPopover"
 
 export function LoginPage() {
   const { login, register, startSandbox } = useAuth()
@@ -17,12 +18,12 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [sandboxLoading, setSandboxLoading] = useState(false)
-  const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredThemeMode())
+  const [isDark, setIsDark] = useState<boolean>(() => getSavedDarkMode())
 
   const toggleTheme = () => {
-    const next: ThemeMode = themeMode === "dark" ? "light" : "dark"
-    setThemeMode(next)
-    applyThemeMode(next)
+    const next = !isDark
+    setIsDark(next)
+    setDarkModePreference(next)
   }
 
   const handleSubmit = async (e: FormEvent) => {
@@ -79,18 +80,21 @@ export function LoginPage() {
           <span className="text-sm font-semibold tracking-tight">Ethereal Workspace</span>
         </div>
 
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label={themeMode === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-card text-card-foreground hover:bg-muted"
-        >
-          {themeMode === "dark" ? (
-            <Sun className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <Moon className="h-4 w-4" aria-hidden="true" />
-          )}
-        </button>
+        <div className="flex items-center gap-2">
+          <ThemePickerPopover />
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-card-foreground hover:bg-muted"
+          >
+            {isDark ? (
+              <Sun className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+        </div>
       </header>
 
       <main className="flex flex-1 items-center justify-center px-4 py-10">
