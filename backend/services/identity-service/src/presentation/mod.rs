@@ -8,9 +8,8 @@ use axum::{
 };
 use tower_http::trace::TraceLayer;
 
-pub fn router(use_cases: IdentityUseCases) -> Router {
+pub fn api_router(use_cases: IdentityUseCases) -> Router {
     Router::new()
-        .route("/health", get(handlers::health))
         .route("/auth/register", post(handlers::register))
         .route("/auth/login", post(handlers::login))
         .route("/auth/sandbox", post(handlers::start_sandbox))
@@ -30,6 +29,10 @@ pub fn router(use_cases: IdentityUseCases) -> Router {
         )
         .layer(TraceLayer::new_for_http())
         .with_state(use_cases)
+}
+
+pub fn router(use_cases: IdentityUseCases) -> Router {
+    api_router(use_cases).route("/health", get(handlers::health))
 }
 
 #[cfg(test)]

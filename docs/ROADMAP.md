@@ -51,9 +51,9 @@ This roadmap tracks every **Phase**, **Microphase**, **Git Branch**, **Release T
 ---
 
 ## Phase 5 — API Gateway, Security & Resilience *(Release: `release/v0.5.0` -> Tag `v0.5.0`)*
-- [ ] **5.1** (`feat/gateway-routing-auth`): `api-gateway` reverse proxy routing (`/api/v1/auth`, `/workspaces`, `/projects`, `/tasks`, `/docs`, `/dashboard`, `/search`), JWT verification middleware, trusted header injection (`x-user-id`, `x-workspace-id`, `x-workspace-role`, `x-sandbox-mode`, `x-request-id`).
-- [ ] **5.2** (`feat/gateway-resilience`): Per-IP/per-user rate limiting, strict CORS, request size limits, upstream timeouts, circuit-breaker style error mapping.
-- [ ] **5.3** (`feat/gateway-unified-search`): Cross-service Global Search aggregator (`GET /api/v1/search?q=...` combining Projects, Tasks, and Docs for `Cmd+K`).
+- [x] **5.1** (`feat/gateway-routing-auth`): `api-gateway` reverse proxy routing (`/api/v1/auth`, `/workspaces`, `/projects`, `/tasks`, `/docs`, `/dashboard`, `/search`), JWT verification middleware, trusted header injection (`x-user-id`, `x-workspace-id`, `x-workspace-role`, `x-sandbox-mode`, `x-request-id`).
+- [x] **5.2** (`feat/gateway-resilience`): Per-IP/per-user rate limiting, strict CORS, request size limits, upstream timeouts, circuit-breaker style error mapping.
+- [x] **5.3** (`feat/gateway-unified-search`): Cross-service Global Search aggregator (`GET /api/v1/search?q=...` combining Projects, Tasks, and Docs for `Cmd+K`).
 - **DoD:** All backend APIs accessible cleanly via single `:8080` gateway AND Vercel serverless router.
 
 ---

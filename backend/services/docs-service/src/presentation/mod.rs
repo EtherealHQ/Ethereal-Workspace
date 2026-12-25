@@ -8,9 +8,8 @@ use axum::{
 };
 use tower_http::trace::TraceLayer;
 
-pub fn router(use_cases: DocsUseCases) -> Router {
+pub fn api_router(use_cases: DocsUseCases) -> Router {
     Router::new()
-        .route("/health", get(handlers::health))
         .route("/templates", get(handlers::list_templates))
         .route("/docs", get(handlers::list_docs).post(handlers::create_doc))
         .route("/docs/tree", get(handlers::get_tree))
@@ -25,6 +24,10 @@ pub fn router(use_cases: DocsUseCases) -> Router {
         .route("/docs/{doc_id}/favorite", patch(handlers::toggle_favorite))
         .layer(TraceLayer::new_for_http())
         .with_state(use_cases)
+}
+
+pub fn router(use_cases: DocsUseCases) -> Router {
+    api_router(use_cases).route("/health", get(handlers::health))
 }
 
 #[cfg(test)]
