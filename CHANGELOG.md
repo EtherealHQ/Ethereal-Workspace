@@ -5,6 +5,14 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-26
+
+### Added
+- Full 872+ official Ethereal UI OKLCH themes (`themes-manifest.json` + searchable `ThemePickerPopover` + contrast safeguards & Google Fonts sync).
+- Workspace Overview Dashboard (`/`) with KPI Stat Cards, My Assigned Tasks, Upcoming Deadlines, Recent Activity Feed, and Quick Action modals (`+ New Task`, `+ New Doc`, `+ New Project`).
+- Projects & Linear-style Task Board (`/projects/:projectId`) with HTML5 Drag-and-Drop Kanban columns (`Backlog`, `To Do`, `In Progress`, `In Review`, `Done`), switchable Table/List view, multi-facet filters, and Slide-Over `TaskDetailDrawer` (subtasks checklist, labels, markdown description + preview, comments).
+- Full Notion-style Team Docs / Wiki (`/docs`, `/docs/:docId`) with collapsible nested page tree, favorites, breadcrumbs, page cover presets, linked project properties, Slash-Command (`/`) block menu (`/h1`, `/h2`, `/todo`, `/code`, `/callout`, `/table`, `/quote`, `/divider`), Edit/Split/Preview modes, debounced auto-save with optimistic locking conflict detection, starter templates, and `.md` export.
+
 ## [0.6.0] - 2026-12-25
 
 ### Added
