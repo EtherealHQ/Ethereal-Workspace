@@ -215,10 +215,10 @@ export function TaskDetailDrawer({ taskId, projectId, onClose }: TaskDetailDrawe
 
   return (
     <aside
-      aria-label="Issue details inspector"
+      aria-label="Issue details sidebar"
       style={{ viewTransitionName: "active-issue-panel" }}
-      className={`fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-border bg-card text-card-foreground shadow-2xl transition-all duration-200 lg:sticky lg:top-16 lg:z-10 lg:h-[calc(100vh-5.5rem)] lg:shrink-0 lg:rounded-2xl lg:border lg:shadow-lg ${
-        expanded ? "max-w-3xl lg:w-[680px]" : "max-w-lg lg:w-[440px]"
+      className={`fixed bottom-0 right-0 top-14 z-30 flex w-full flex-col border-l border-border bg-card text-card-foreground shadow-2xl transition-all duration-200 ${
+        expanded ? "max-w-2xl sm:w-[640px]" : "max-w-md sm:w-[440px]"
       }`}
     >
       {/* Header */}
