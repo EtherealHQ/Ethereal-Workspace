@@ -1,0 +1,185 @@
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react"
+import { apiRequest, getAuthToken, setAuthToken } from "@/lib/api"
+import type { AuthResponse, UserDto, WorkspaceSummaryDto } from "@/lib/types"
+
+const SESSION_KEY = "ethereal.auth.session"
+
+interface AuthSession {
+  user: UserDto
+  activeWorkspace: WorkspaceSummaryDto
+  workspaces: WorkspaceSummaryDto[]
+}
+
+interface AuthContextValue {
+  isLoading: boolean
+  isAuthenticated: boolean
+  user: UserDto | null
+  activeWorkspace: WorkspaceSummaryDto | null
+  workspaces: WorkspaceSummaryDto[]
+  login: (email: string, password: string) => Promise<void>
+  register: (payload: {
+    email: string
+    full_name: string
+    password: string
+    workspace_name?: string
+  }) => Promise<void>
+  startSandbox: () => Promise<void>
+  switchWorkspace: (workspaceId: string) => Promise<void>
+  createWorkspace: (name: string, icon?: string) => Promise<WorkspaceSummaryDto>
+  logout: () => void
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null)
+
+function loadStoredSession(): AuthSession | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY)
+    return raw ? (JSON.parse(raw) as AuthSession) : null
+  } catch {
+    return null
+  }
+}
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [session, setSession] = useState<AuthSession | null>(() => loadStoredSession())
+  const [isLoading, setIsLoading] = useState<boolean>(Boolean(getAuthToken()))
+
+  const applyAuth = useCallback((res: AuthResponse) => {
+    setAuthToken(res.access_token)
+    const next: AuthSession = {
+      user: res.user,
+      activeWorkspace: res.active_workspace,
+      workspaces: res.workspaces,
+    }
+    localStorage.setItem(SESSION_KEY, JSON.stringify(next))
+    setSession(next)
+  }, [])
+
+  const logout = useCallback(() => {
+    setAuthToken(null)
+    localStorage.removeItem(SESSION_KEY)
+    setSession(null)
+  }, [])
+
+  useEffect(() => {
+    const token = getAuthToken()
+    if (!token) {
+      setIsLoading(false)
+      return
+    }
+    apiRequest<{
+      user: UserDto
+      active_workspace_id: string
+      workspaces: WorkspaceSummaryDto[]
+    }>("/auth/me")
+      .then((me) => {
+        const active =
+          me.workspaces.find((w) => w.id === me.active_workspace_id) || me.workspaces[0]
+        if (!active) {
+          logout()
+          return
+        }
+        const next: AuthSession = {
+          user: me.user,
+          activeWorkspace: active,
+          workspaces: me.workspaces,
+        }
+        localStorage.setItem(SESSION_KEY, JSON.stringify(next))
+        setSession(next)
+      })
+      .catch(() => {
+        logout()
+      })
+      .finally(() => setIsLoading(false))
+  }, [logout])
+
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const res = await apiRequest<AuthResponse>("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email, password }),
+      })
+      applyAuth(res)
+    },
+    [applyAuth],
+  )
+
+  const register = useCallback(
+    async (payload: {
+      email: string
+      full_name: string
+      password: string
+      workspace_name?: string
+    }) => {
+      const res = await apiRequest<AuthResponse>("/auth/register", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      })
+      applyAuth(res)
+    },
+    [applyAuth],
+  )
+
+  const startSandbox = useCallback(async () => {
+    const res = await apiRequest<AuthResponse>("/auth/sandbox", {
+      method: "POST",
+    })
+    applyAuth(res)
+  }, [applyAuth])
+
+  const switchWorkspace = useCallback(
+    async (workspaceId: string) => {
+      const res = await apiRequest<AuthResponse>("/workspaces/switch", {
+        method: "POST",
+        body: JSON.stringify({ workspace_id: workspaceId }),
+      })
+      applyAuth(res)
+    },
+    [applyAuth],
+  )
+
+  const createWorkspace = useCallback(
+    async (name: string, icon?: string) => {
+      const ws = await apiRequest<WorkspaceSummaryDto>("/workspaces", {
+        method: "POST",
+        body: JSON.stringify({ name, icon }),
+      })
+      setSession((prev) => {
+        if (!prev) return prev
+        const next = { ...prev, workspaces: [...prev.workspaces, ws] }
+        localStorage.setItem(SESSION_KEY, JSON.stringify(next))
+        return next
+      })
+      return ws
+    },
+    [],
+  )
+
+  return (
+    <AuthContext.Provider
+      value={{
+        isLoading,
+        isAuthenticated: Boolean(session && getAuthToken()),
+        user: session?.user ?? null,
+        activeWorkspace: session?.activeWorkspace ?? null,
+        workspaces: session?.workspaces ?? [],
+        login,
+        register,
+        startSandbox,
+        switchWorkspace,
+        createWorkspace,
+        logout,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  )
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext)
+  if (!ctx) {
+    throw new Error("useAuth must be used inside AuthProvider")
+  }
+  return ctx
+}
