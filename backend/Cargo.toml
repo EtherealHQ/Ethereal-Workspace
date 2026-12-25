@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/shared-kernel",
+    "crates/vercel-adapter",
     "services/api-gateway",
     "services/identity-service",
     "services/project-service",
