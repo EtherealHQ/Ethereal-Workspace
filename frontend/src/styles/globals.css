@@ -28,10 +28,26 @@
   }
 }
 
+/* GPU-composited Native Shared Element View Transitions (0 KB JS overhead) */
+::view-transition-group(active-issue-panel),
+::view-transition-group(active-issue-title) {
+  animation-duration: 240ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::view-transition-old(active-issue-panel),
+::view-transition-new(active-issue-panel) {
+  animation-duration: 200ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
