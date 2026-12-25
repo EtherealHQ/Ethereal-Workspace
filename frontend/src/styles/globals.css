@@ -49,13 +49,16 @@
 
 /* GPU-composited Native Shared Element View Transitions (0 KB JS overhead) */
 ::view-transition-group(active-issue-panel),
-::view-transition-group(active-issue-title) {
+::view-transition-group(active-issue-title),
+::view-transition-group(quick-action-modal) {
   animation-duration: 240ms;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 ::view-transition-old(active-issue-panel),
-::view-transition-new(active-issue-panel) {
+::view-transition-new(active-issue-panel),
+::view-transition-old(quick-action-modal),
+::view-transition-new(quick-action-modal) {
   animation-duration: 200ms;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
