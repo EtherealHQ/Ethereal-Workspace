@@ -1,11 +1,32 @@
-import { Link } from "react-router-dom"
-import { useQuery } from "@tanstack/react-query"
-import { BookOpen, CheckCircle2, Clock, FolderKanban, Plus } from "lucide-react"
-import { Badge, Button, Skeleton } from "@etherealui/react"
+import { useState, type FormEvent } from "react"
+import { Link, useNavigate } from "react-router-dom"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  FolderKanban,
+  Plus,
+  X,
+} from "lucide-react"
+import { Badge, Button, Input, Skeleton } from "@etherealui/react"
 import { apiRequest } from "@/lib/api"
-import type { DashboardSummary, DocumentItem } from "@/lib/types"
+import type { DashboardSummary, DocumentItem, Project, TaskPriority } from "@/lib/types"
 
 export function DashboardPage() {
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+
+  const [quickModal, setQuickModal] = useState<"project" | "task" | "doc" | null>(null)
+  const [projName, setProjName] = useState("")
+  const [projKey, setProjKey] = useState("")
+  const [taskTitle, setTaskTitle] = useState("")
+  const [taskProjectId, setTaskProjectId] = useState("")
+  const [taskPriority, setTaskPriority] = useState<TaskPriority>("medium")
+  const [docTitle, setDocTitle] = useState("")
+  const [docTemplate, setDocTemplate] = useState("prd")
+
   const { data: summary, isLoading, error } = useQuery({
     queryKey: ["dashboard-summary"],
     queryFn: () => apiRequest<DashboardSummary>("/dashboard"),
@@ -16,6 +37,79 @@ export function DashboardPage() {
     queryFn: () => apiRequest<DocumentItem[]>("/docs"),
   })
 
+  const { data: projects } = useQuery({
+    queryKey: ["projects"],
+    queryFn: () => apiRequest<Project[]>("/projects"),
+  })
+
+  const createProject = useMutation({
+    mutationFn: () =>
+      apiRequest<Project>("/projects", {
+        method: "POST",
+        body: JSON.stringify({ name: projName, key: projKey.toUpperCase() }),
+      }),
+    onSuccess: (created) => {
+      setProjName("")
+      setProjKey("")
+      setQuickModal(null)
+      queryClient.invalidateQueries({ queryKey: ["projects"] })
+      queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] })
+      navigate(`/projects/${created.id}`)
+    },
+  })
+
+  const createTask = useMutation({
+    mutationFn: () =>
+      apiRequest("/tasks", {
+        method: "POST",
+        body: JSON.stringify({
+          project_id: taskProjectId || projects?.[0]?.id,
+          title: taskTitle,
+          priority: taskPriority,
+          status: "todo",
+        }),
+      }),
+    onSuccess: () => {
+      const targetProj = taskProjectId || projects?.[0]?.id
+      setTaskTitle("")
+      setQuickModal(null)
+      queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] })
+      if (targetProj) {
+        queryClient.invalidateQueries({ queryKey: ["project-tasks", targetProj] })
+        navigate(`/projects/${targetProj}`)
+      }
+    },
+  })
+
+  const createDoc = useMutation({
+    mutationFn: () =>
+      apiRequest<DocumentItem>("/docs", {
+        method: "POST",
+        body: JSON.stringify({
+          title: docTitle,
+          template_id: docTemplate || undefined,
+        }),
+      }),
+    onSuccess: (created) => {
+      setDocTitle("")
+      setQuickModal(null)
+      queryClient.invalidateQueries({ queryKey: ["docs-tree"] })
+      queryClient.invalidateQueries({ queryKey: ["docs-count"] })
+      navigate(`/docs/${created.id}`)
+    },
+  })
+
+  const handleModalSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    if (quickModal === "project" && projName.trim() && projKey.trim()) {
+      createProject.mutate()
+    } else if (quickModal === "task" && taskTitle.trim() && (taskProjectId || projects?.[0]?.id)) {
+      createTask.mutate()
+    } else if (quickModal === "doc" && docTitle.trim()) {
+      createDoc.mutate()
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -24,23 +118,41 @@ export function DashboardPage() {
             Workspace Overview
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Track active projects, assigned tasks, and team documentation.
+            Track active projects, assigned tasks, upcoming deadlines, and team docs.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link to="/projects">
-            <Button variant="primary" size="sm" className="min-h-10 gap-1.5">
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Open Projects</span>
-            </Button>
-          </Link>
-          <Link to="/docs">
-            <Button variant="outline" size="sm" className="min-h-10 gap-1.5">
-              <BookOpen className="h-4 w-4" aria-hidden="true" />
-              <span>Team Docs</span>
-            </Button>
-          </Link>
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            className="min-h-10 gap-1.5"
+            onClick={() => setQuickModal("task")}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>New Task</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="min-h-10 gap-1.5"
+            onClick={() => setQuickModal("doc")}
+          >
+            <BookOpen className="h-4 w-4" aria-hidden="true" />
+            <span>New Doc</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="min-h-10 gap-1.5"
+            onClick={() => setQuickModal("project")}
+          >
+            <FolderKanban className="h-4 w-4" aria-hidden="true" />
+            <span>New Project</span>
+          </Button>
         </div>
       </div>
 
@@ -56,6 +168,7 @@ export function DashboardPage() {
         </div>
       ) : (
         <>
+          {/* KPI Stat Cards */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-sm">
               <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -97,35 +210,78 @@ export function DashboardPage() {
           </div>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-            <section className="rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm lg:col-span-2">
-              <h2 className="text-base font-semibold">My Assigned Tasks</h2>
-              {summary && summary.my_tasks.length > 0 ? (
-                <ul className="mt-4 divide-y divide-border">
-                  {summary.my_tasks.map((task) => (
-                    <li
-                      key={task.id}
-                      className="flex items-center justify-between gap-3 py-3 text-sm"
-                    >
-                      <Link
-                        to={`/projects/${task.project_id}`}
-                        className="flex min-w-0 items-center gap-2.5 hover:text-primary"
+            {/* My Assigned Tasks & Upcoming Deadlines */}
+            <div className="space-y-6 lg:col-span-2">
+              <section className="rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-semibold">My Assigned Tasks</h2>
+                  <Link to="/projects" className="text-xs font-medium text-primary hover:underline">
+                    View all projects
+                  </Link>
+                </div>
+                {summary && summary.my_tasks.length > 0 ? (
+                  <ul className="mt-4 divide-y divide-border">
+                    {summary.my_tasks.map((task) => (
+                      <li
+                        key={task.id}
+                        className="flex items-center justify-between gap-3 py-3 text-sm"
                       >
-                        <span className="font-mono text-xs text-muted-foreground">
-                          {task.identifier}
-                        </span>
-                        <span className="truncate font-medium">{task.title}</span>
-                      </Link>
-                      <Badge variant="outline">{task.priority}</Badge>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-4 text-sm text-muted-foreground">
-                  No open tasks assigned to you yet. Create a project and assign tasks to track them here.
-                </p>
-              )}
-            </section>
+                        <Link
+                          to={`/projects/${task.project_id}`}
+                          className="flex min-w-0 items-center gap-2.5 hover:text-primary"
+                        >
+                          <span className="font-mono text-xs text-muted-foreground">
+                            {task.identifier}
+                          </span>
+                          <span className="truncate font-medium">{task.title}</span>
+                        </Link>
+                        <Badge variant="outline">{task.priority}</Badge>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-4 text-sm text-muted-foreground">
+                    No open tasks assigned to you yet. Use + New Task above to get started.
+                  </p>
+                )}
+              </section>
 
+              <section className="rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm">
+                <div className="flex items-center gap-2">
+                  <Calendar className="h-4 w-4 text-primary" aria-hidden="true" />
+                  <h2 className="text-base font-semibold">Upcoming Deadlines</h2>
+                </div>
+                {summary && summary.upcoming_deadlines.length > 0 ? (
+                  <ul className="mt-4 divide-y divide-border">
+                    {summary.upcoming_deadlines.map((task) => (
+                      <li
+                        key={task.id}
+                        className="flex items-center justify-between gap-3 py-3 text-sm"
+                      >
+                        <Link
+                          to={`/projects/${task.project_id}`}
+                          className="flex min-w-0 items-center gap-2.5 hover:text-primary"
+                        >
+                          <span className="font-mono text-xs text-muted-foreground">
+                            {task.identifier}
+                          </span>
+                          <span className="truncate">{task.title}</span>
+                        </Link>
+                        <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                          {task.due_date ? task.due_date.slice(0, 10) : "-"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-4 text-sm text-muted-foreground">
+                    No upcoming task due dates scheduled yet.
+                  </p>
+                )}
+              </section>
+            </div>
+
+            {/* Recent Activity Feed */}
             <section className="rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm">
               <h2 className="text-base font-semibold">Recent Activity</h2>
               {summary && summary.recent_activity.length > 0 ? (
@@ -147,6 +303,150 @@ export function DashboardPage() {
             </section>
           </div>
         </>
+      )}
+
+      {/* Quick Action Modal */}
+      {quickModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/75 px-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setQuickModal(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold">
+                {quickModal === "project"
+                  ? "Create New Project"
+                  : quickModal === "task"
+                    ? "Create New Task"
+                    : "Create New Team Doc"}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setQuickModal(null)}
+                aria-label="Close dialog"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <form onSubmit={handleModalSubmit} className="mt-4 space-y-4">
+              {quickModal === "project" && (
+                <>
+                  <Input
+                    autoFocus
+                    required
+                    value={projName}
+                    onChange={(e) => setProjName(e.target.value)}
+                    placeholder="Project name (e.g. Mobile App)"
+                    aria-label="Project name"
+                  />
+                  <Input
+                    required
+                    minLength={2}
+                    maxLength={8}
+                    value={projKey}
+                    onChange={(e) => setProjKey(e.target.value.toUpperCase())}
+                    placeholder="Key (e.g. MOB)"
+                    aria-label="Project key"
+                  />
+                </>
+              )}
+
+              {quickModal === "task" && (
+                <>
+                  {!projects || projects.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      Create a project first before adding tasks.
+                    </p>
+                  ) : (
+                    <>
+                      <select
+                        value={taskProjectId || projects[0]?.id || ""}
+                        onChange={(e) => setTaskProjectId(e.target.value)}
+                        aria-label="Target project"
+                        className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+                      >
+                        {projects.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.key}: {p.name}
+                          </option>
+                        ))}
+                      </select>
+                      <Input
+                        autoFocus
+                        required
+                        value={taskTitle}
+                        onChange={(e) => setTaskTitle(e.target.value)}
+                        placeholder="Task title..."
+                        aria-label="Task title"
+                      />
+                      <select
+                        value={taskPriority}
+                        onChange={(e) => setTaskPriority(e.target.value as TaskPriority)}
+                        aria-label="Task priority"
+                        className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+                      >
+                        <option value="urgent">Urgent</option>
+                        <option value="high">High</option>
+                        <option value="medium">Medium</option>
+                        <option value="low">Low</option>
+                      </select>
+                    </>
+                  )}
+                </>
+              )}
+
+              {quickModal === "doc" && (
+                <>
+                  <Input
+                    autoFocus
+                    required
+                    value={docTitle}
+                    onChange={(e) => setDocTitle(e.target.value)}
+                    placeholder="Document title (e.g. Q1 Product Spec)"
+                    aria-label="Document title"
+                  />
+                  <select
+                    value={docTemplate}
+                    onChange={(e) => setDocTemplate(e.target.value)}
+                    aria-label="Document template"
+                    className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+                  >
+                    <option value="">Blank page</option>
+                    <option value="prd">Product Requirements Doc (PRD)</option>
+                    <option value="meeting-notes">Weekly Sync / Meeting Notes</option>
+                    <option value="rfc">Technical RFC</option>
+                    <option value="sprint-retro">Sprint Retrospective</option>
+                  </select>
+                </>
+              )}
+
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setQuickModal(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={
+                    (quickModal === "task" && (!projects || projects.length === 0)) ||
+                    createProject.isPending ||
+                    createTask.isPending ||
+                    createDoc.isPending
+                  }
+                >
+                  Create
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   )

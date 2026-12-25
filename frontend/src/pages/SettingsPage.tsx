@@ -1,18 +1,17 @@
-import { useState, type FormEvent } from "react"
+import { useEffect, useMemo, useState, type FormEvent } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Plus, Trash2, UserPlus } from "lucide-react"
+import { Check, Plus, Search, Trash2, UserPlus } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle, Badge, Button, Input } from "@etherealui/react"
 import { useAuth } from "@/context/AuthContext"
 import { apiRequest, ApiError } from "@/lib/api"
 import type { MemberView, WorkspaceRole } from "@/lib/types"
 import {
-  applyColorPreset,
-  applyThemeMode,
-  COLOR_PRESETS,
-  getStoredColorPreset,
-  getStoredThemeMode,
-  type ColorPreset,
-  type ThemeMode,
+  applyColorTheme,
+  getSavedColorTheme,
+  getSavedDarkMode,
+  loadThemesManifest,
+  setDarkModePreference,
+  type ThemeManifestItem,
 } from "@/lib/theme"
 
 export function SettingsPage() {
@@ -24,8 +23,37 @@ export function SettingsPage() {
   const [inviteName, setInviteName] = useState("")
   const [inviteRole, setInviteRole] = useState<WorkspaceRole>("member")
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null)
-  const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredThemeMode())
-  const [colorPreset, setColorPreset] = useState<ColorPreset>(() => getStoredColorPreset())
+  const [isDark, setIsDark] = useState<boolean>(() => getSavedDarkMode())
+  const [activeTheme, setActiveTheme] = useState<string>(() => getSavedColorTheme())
+  const [themes, setThemes] = useState<ThemeManifestItem[]>([])
+  const [themeSearch, setThemeSearch] = useState("")
+
+  useEffect(() => {
+    loadThemesManifest().then(setThemes)
+    const onThemeChange = (e: Event) => {
+      const detail = (e as CustomEvent<{ colorTheme: string; dark: boolean }>).detail
+      if (detail) {
+        setActiveTheme(detail.colorTheme)
+        setIsDark(detail.dark)
+      }
+    }
+    window.addEventListener("ethereal-theme-change", onThemeChange)
+    return () => window.removeEventListener("ethereal-theme-change", onThemeChange)
+  }, [])
+
+  const visibleThemes = useMemo(() => {
+    const q = themeSearch.trim().toLowerCase()
+    if (!q) return themes.slice(0, 12)
+    return themes
+      .filter(
+        (t) =>
+          t.name.toLowerCase().includes(q) ||
+          t.fileName.toLowerCase().includes(q) ||
+          t.author.toLowerCase().includes(q) ||
+          t.tags.some((tag) => tag.toLowerCase().includes(q)),
+      )
+      .slice(0, 24)
+  }, [themes, themeSearch])
 
   const wsId = activeWorkspace?.id
   const canManage = activeWorkspace?.role === "owner" || activeWorkspace?.role === "admin"
@@ -153,56 +181,96 @@ export function SettingsPage() {
         </section>
 
         <section className="rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm">
-          <h2 className="text-base font-semibold">Appearance & OKLCH Theme</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Switch between dark telemetry canvas, light mode, and OKLCH accent presets.
-          </p>
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant={themeMode === "dark" ? "primary" : "outline"}
-              onClick={() => {
-                setThemeMode("dark")
-                applyThemeMode("dark")
-              }}
-            >
-              Dark Mode
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={themeMode === "light" ? "primary" : "outline"}
-              onClick={() => {
-                setThemeMode("light")
-                applyThemeMode("light")
-              }}
-            >
-              Light Mode
-            </Button>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {COLOR_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold">Ethereal UI Themes ({themes.length || 872})</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Search official OKLCH community themes (Claude +, Claude Blu, Light Green, and more).
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Button
                 type="button"
+                size="sm"
+                variant={isDark ? "primary" : "outline"}
                 onClick={() => {
-                  setColorPreset(preset.id)
-                  applyColorPreset(preset.id)
+                  setIsDark(true)
+                  setDarkModePreference(true)
                 }}
-                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
-                  colorPreset === preset.id
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-muted text-muted-foreground hover:text-foreground"
-                }`}
               >
-                <span
-                  className={`h-2.5 w-2.5 rounded-full border border-border ${preset.swatchClass}`}
-                  aria-hidden="true"
-                />
-                <span>{preset.label}</span>
-              </button>
-            ))}
+                Dark
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={!isDark ? "primary" : "outline"}
+                onClick={() => {
+                  setIsDark(false)
+                  setDarkModePreference(false)
+                }}
+              >
+                Light
+              </Button>
+            </div>
+          </div>
+
+          <div className="mt-4 flex items-center gap-2 rounded-xl border border-border bg-background px-3 py-2">
+            <Search className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            <input
+              type="text"
+              value={themeSearch}
+              onChange={(e) => setThemeSearch(e.target.value)}
+              placeholder="Search themes (e.g. Claude, Blue, Minimal, Cyberpunk)..."
+              aria-label="Filter Ethereal UI themes"
+              className="w-full bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+            />
+          </div>
+
+          <div className="mt-3 grid max-h-60 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+            {visibleThemes.map((theme) => {
+              const pal = isDark ? theme.previewColors.dark : theme.previewColors.light
+              const selected = activeTheme === theme.fileName
+              return (
+                <button
+                  key={theme.fileName}
+                  type="button"
+                  onClick={() => {
+                    applyColorTheme(theme.fileName)
+                    setActiveTheme(theme.fileName)
+                  }}
+                  className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 text-left transition-colors ${
+                    selected
+                      ? "border-primary bg-muted font-medium"
+                      : "border-border bg-background hover:bg-muted/60"
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-xs text-foreground">{theme.name}</p>
+                    <p className="truncate text-[10px] text-muted-foreground">by {theme.author}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <span className="flex items-center gap-0.5 rounded border border-border p-0.5">
+                      <span
+                        className="h-3 w-3 rounded-xs"
+                        style={{ backgroundColor: pal.background }}
+                        aria-hidden="true"
+                      />
+                      <span
+                        className="h-3 w-3 rounded-xs"
+                        style={{ backgroundColor: pal.primary }}
+                        aria-hidden="true"
+                      />
+                      <span
+                        className="h-3 w-3 rounded-xs"
+                        style={{ backgroundColor: pal.accent }}
+                        aria-hidden="true"
+                      />
+                    </span>
+                    {selected && <Check className="h-3.5 w-3.5 text-primary" aria-hidden="true" />}
+                  </div>
+                </button>
+              )
+            })}
           </div>
         </section>
       </div>

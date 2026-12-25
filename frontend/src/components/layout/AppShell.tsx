@@ -11,7 +11,6 @@ import {
   LogOut,
   Menu,
   Moon,
-  Palette,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
@@ -21,15 +20,8 @@ import {
 } from "lucide-react"
 import { Badge } from "@etherealui/react"
 import { useAuth } from "@/context/AuthContext"
-import {
-  applyColorPreset,
-  applyThemeMode,
-  COLOR_PRESETS,
-  getStoredColorPreset,
-  getStoredThemeMode,
-  type ColorPreset,
-  type ThemeMode,
-} from "@/lib/theme"
+import { getSavedDarkMode, setDarkModePreference } from "@/lib/theme"
+import { ThemePickerPopover } from "@/components/theme/ThemePickerPopover"
 import { GlobalCommandPalette } from "@/components/command/GlobalCommandPalette"
 
 const NAV_ITEMS = [
@@ -44,10 +36,8 @@ export function AppShell() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false)
-  const [themeMenuOpen, setThemeMenuOpen] = useState(false)
   const [commandOpen, setCommandOpen] = useState(false)
-  const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredThemeMode())
-  const [colorPreset, setColorPreset] = useState<ColorPreset>(() => getStoredColorPreset())
+  const [isDark, setIsDark] = useState<boolean>(() => getSavedDarkMode())
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -58,23 +48,24 @@ export function AppShell() {
       if (e.key === "Escape") {
         setMobileMenuOpen(false)
         setWorkspaceMenuOpen(false)
-        setThemeMenuOpen(false)
       }
     }
+    const onThemeChange = (e: Event) => {
+      const detail = (e as CustomEvent<{ dark: boolean }>).detail
+      if (detail) setIsDark(detail.dark)
+    }
     window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
+    window.addEventListener("ethereal-theme-change", onThemeChange)
+    return () => {
+      window.removeEventListener("keydown", onKeyDown)
+      window.removeEventListener("ethereal-theme-change", onThemeChange)
+    }
   }, [])
 
   const toggleMode = () => {
-    const next: ThemeMode = themeMode === "dark" ? "light" : "dark"
-    setThemeMode(next)
-    applyThemeMode(next)
-  }
-
-  const selectPreset = (preset: ColorPreset) => {
-    setColorPreset(preset)
-    applyColorPreset(preset)
-    setThemeMenuOpen(false)
+    const next = !isDark
+    setIsDark(next)
+    setDarkModePreference(next)
   }
 
   const initials = (user?.full_name || "EW")
@@ -346,54 +337,18 @@ export function AppShell() {
             </button>
           </div>
 
-          <div className="relative flex items-center gap-2">
-            {/* OKLCH Color Preset Picker */}
-            <button
-              type="button"
-              onClick={() => setThemeMenuOpen((o) => !o)}
-              aria-label="Change color theme preset"
-              aria-expanded={themeMenuOpen}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-2.5 text-xs font-medium text-card-foreground hover:bg-muted"
-            >
-              <Palette className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              <span className="hidden sm:inline">Theme</span>
-            </button>
-
-            {themeMenuOpen && (
-              <div className="absolute right-11 top-11 z-40 w-48 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg">
-                <p className="px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
-                  OKLCH Accent Preset
-                </p>
-                {COLOR_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => selectPreset(preset.id)}
-                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs hover:bg-muted"
-                  >
-                    <span className="flex items-center gap-2">
-                      <span
-                        className={`h-3 w-3 rounded-full border border-border ${preset.swatchClass}`}
-                        aria-hidden="true"
-                      />
-                      <span>{preset.label}</span>
-                    </span>
-                    {colorPreset === preset.id && (
-                      <Check className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                    )}
-                  </button>
-                ))}
-              </div>
-            )}
+          <div className="flex items-center gap-2">
+            {/* Full 872+ Ethereal UI OKLCH Theme Picker */}
+            <ThemePickerPopover />
 
             {/* Light / Dark Mode Toggle */}
             <button
               type="button"
               onClick={toggleMode}
-              aria-label={themeMode === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
               className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-card-foreground hover:bg-muted"
             >
-              {themeMode === "dark" ? (
+              {isDark ? (
                 <Sun className="h-4 w-4" aria-hidden="true" />
               ) : (
                 <Moon className="h-4 w-4" aria-hidden="true" />
