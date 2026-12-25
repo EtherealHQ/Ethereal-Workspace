@@ -117,7 +117,25 @@ export function TaskDetailDrawer({ taskId, projectId, onClose }: TaskDetailDrawe
         method: "PATCH",
         body: JSON.stringify({ is_completed }),
       }),
-    onSuccess: invalidateAll,
+    onMutate: async ({ subId, is_completed }) => {
+      await queryClient.cancelQueries({ queryKey: ["task-detail", taskId] })
+      const previous = queryClient.getQueryData<TaskDetailView>(["task-detail", taskId])
+      if (previous) {
+        queryClient.setQueryData<TaskDetailView>(["task-detail", taskId], {
+          ...previous,
+          subtasks: previous.subtasks.map((s) =>
+            s.id === subId ? { ...s, is_completed } : s,
+          ),
+        })
+      }
+      return { previous }
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.previous) {
+        queryClient.setQueryData(["task-detail", taskId], ctx.previous)
+      }
+    },
+    onSettled: invalidateAll,
   })
 
   const deleteSubtaskMutation = useMutation({

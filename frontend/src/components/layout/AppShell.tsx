@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react"
-import { Link, NavLink, Outlet } from "react-router-dom"
+import { useEffect, useRef, useState } from "react"
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom"
 import {
   BookOpen,
   Check,
   ChevronDown,
   FlaskConical,
   FolderKanban,
+  Keyboard,
   Layers,
   LayoutDashboard,
   LogOut,
@@ -16,6 +17,8 @@ import {
   Search,
   Settings,
   Sun,
+  Wifi,
+  WifiOff,
   X,
 } from "lucide-react"
 import { Badge } from "@etherealui/react"
@@ -33,21 +36,68 @@ const NAV_ITEMS = [
 
 export function AppShell() {
   const { user, activeWorkspace, workspaces, switchWorkspace, logout } = useAuth()
+  const navigate = useNavigate()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false)
   const [commandOpen, setCommandOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== "undefined" ? navigator.onLine : true,
+  )
   const [isDark, setIsDark] = useState<boolean>(() => getSavedDarkMode())
+  const gPressedAtRef = useRef<number>(0)
 
   useEffect(() => {
+    const onOnline = () => setIsOnline(true)
+    const onOffline = () => setIsOnline(false)
+    window.addEventListener("online", onOnline)
+    window.addEventListener("offline", onOffline)
+
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault()
         setCommandOpen((prev) => !prev)
+        return
       }
       if (e.key === "Escape") {
         setMobileMenuOpen(false)
         setWorkspaceMenuOpen(false)
+        setShortcutsOpen(false)
+        return
+      }
+
+      // Skip navigation chords when typing inside inputs/textareas
+      const tag = (e.target as HTMLElement | null)?.tagName
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return
+
+      if (e.key === "?") {
+        e.preventDefault()
+        setShortcutsOpen((prev) => !prev)
+        return
+      }
+
+      const now = Date.now()
+      const key = e.key.toLowerCase()
+      if (key === "g") {
+        gPressedAtRef.current = now
+        return
+      }
+      if (now - gPressedAtRef.current < 800) {
+        if (key === "d") {
+          e.preventDefault()
+          navigate("/")
+        } else if (key === "p") {
+          e.preventDefault()
+          navigate("/projects")
+        } else if (key === "w") {
+          e.preventDefault()
+          navigate("/docs")
+        } else if (key === "s") {
+          e.preventDefault()
+          navigate("/settings")
+        }
+        gPressedAtRef.current = 0
       }
     }
     const onThemeChange = (e: Event) => {
@@ -57,10 +107,12 @@ export function AppShell() {
     window.addEventListener("keydown", onKeyDown)
     window.addEventListener("ethereal-theme-change", onThemeChange)
     return () => {
+      window.removeEventListener("online", onOnline)
+      window.removeEventListener("offline", onOffline)
       window.removeEventListener("keydown", onKeyDown)
       window.removeEventListener("ethereal-theme-change", onThemeChange)
     }
-  }, [])
+  }, [navigate])
 
   const toggleMode = () => {
     const next = !isDark
@@ -338,6 +390,30 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Connection / Sync Status */}
+            <span
+              title={isOnline ? "Synced online" : "Offline mode"}
+              className="hidden items-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground md:inline-flex"
+            >
+              {isOnline ? (
+                <Wifi className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              ) : (
+                <WifiOff className="h-3.5 w-3.5 text-destructive" aria-hidden="true" />
+              )}
+              <span>{isOnline ? "Synced" : "Offline"}</span>
+            </span>
+
+            {/* Keyboard Shortcuts Trigger */}
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen(true)}
+              aria-label="View keyboard shortcuts"
+              title="Keyboard shortcuts (?)"
+              className="hidden h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-card-foreground hover:bg-muted sm:inline-flex"
+            >
+              <Keyboard className="h-4 w-4" aria-hidden="true" />
+            </button>
+
             {/* Full 872+ Ethereal UI OKLCH Theme Picker */}
             <ThemePickerPopover />
 
@@ -391,6 +467,52 @@ export function AppShell() {
       </div>
 
       <GlobalCommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
+
+      {/* Keyboard Shortcuts Cheat-Sheet Modal */}
+      {shortcutsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 px-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Keyboard shortcuts"
+          onClick={() => setShortcutsOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h2 className="text-base font-semibold">Keyboard Shortcuts</h2>
+              <button
+                type="button"
+                onClick={() => setShortcutsOpen(false)}
+                aria-label="Close shortcuts dialog"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <ul className="mt-4 space-y-2.5 text-sm">
+              {[
+                { keys: "Ctrl / Cmd + K", desc: "Open global command palette" },
+                { keys: "G then D", desc: "Go to Workspace Overview" },
+                { keys: "G then P", desc: "Go to Projects & Kanban" },
+                { keys: "G then W", desc: "Go to Team Docs / Wiki" },
+                { keys: "G then S", desc: "Go to Workspace Settings" },
+                { keys: "?", desc: "Toggle this shortcuts guide" },
+                { keys: "Esc", desc: "Close open dialogs or drawers" },
+              ].map((s) => (
+                <li key={s.keys} className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">{s.desc}</span>
+                  <kbd className="rounded-lg border border-border bg-muted px-2 py-0.5 font-mono text-xs text-foreground">
+                    {s.keys}
+                  </kbd>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
