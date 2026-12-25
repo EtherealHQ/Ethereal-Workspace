@@ -5,6 +5,17 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-26
+
+### Added
+- **Jira Backend Hardening (`project-service`)**:
+  - Append-only SQL migration `20260101000002_jira_issue_types_points.sql` adding Jira `issue_type` (`epic`, `story`, `task`, `bug`) and `story_points` (`0..100`).
+  - Sprint lifecycle endpoint `PATCH /projects/{project_id}/cycles/{cycle_id}` supporting `planned` -> `active` (Start Sprint) -> `completed` (Complete Sprint, automatically rolling unfinished issues back to Backlog).
+  - Support moving issues freely between Backlog (`cycle_id: null`) and any Sprint (`cycle_id: uuid`), plus `issue_type` and `cycle_id` filters.
+- **Full Jira Project Workspace (`ProjectBoardPage.tsx` + `TaskDetailDrawer.tsx`)**:
+  - 5 native Jira project views: **Summary** (status & issue-type charts, open bugs, completed points), **Active Board** (5-column drag-and-drop with Issue Type icons, Story Points pills, Assignee Avatar quick-filter strip, Sprint Only / All Issues scope), **Backlog & Sprints** (Create Sprint, Start Sprint, Complete Sprint, Move to Sprint / Move to Backlog), **Timeline** (visual sprint progress bars & scheduled roadmap), and **Issues List** (dense Jira Issue Navigator).
+  - Updated Sandbox seeder with Epics, Stories, Tasks, Bugs, Story Points, Active Sprint (`Sprint 1`), Planned Sprint (`Sprint 2`), and Backlog items.
+
 ## [1.1.3] - 2026-12-26
 
 ### Fixed
