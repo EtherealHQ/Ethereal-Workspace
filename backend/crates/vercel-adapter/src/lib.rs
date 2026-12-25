@@ -55,53 +55,156 @@ async fn serverless_health() -> Json<ApiResponse<HealthResponse>> {
 mod tests {
     use super::*;
     use axum::{
-        body::Body,
-        http::{Method, Request, StatusCode},
+        body::{to_bytes, Body},
+        http::{header, Method, Request, StatusCode},
     };
+    use serde_json::{json, Value};
     use tower::ServiceExt;
 
+    async fn send_json(
+        app: &Router,
+        method: Method,
+        uri: &str,
+        bearer: Option<&str>,
+        payload: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut builder = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::CONTENT_TYPE, "application/json");
+        if let Some(token) = bearer {
+            builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+        }
+        let body = payload
+            .map(|v| Body::from(v.to_string()))
+            .unwrap_or_else(Body::empty);
+        let resp = app
+            .clone()
+            .oneshot(builder.body(body).expect("valid request"))
+            .await
+            .expect("router response");
+        let status = resp.status();
+        let bytes = to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .expect("read body");
+        (status, serde_json::from_slice(&bytes).expect("valid json"))
+    }
+
     #[tokio::test]
-    async fn serverless_router_serves_unified_api_v1_routes() {
+    async fn full_e2e_startup_workspace_lifecycle_and_sandbox_isolation() {
         let app = build_serverless_router();
 
-        // Healthcheck
-        let resp = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/health")
-                    .body(Body::empty())
-                    .expect("valid request"),
-            )
-            .await
-            .expect("router response");
-        assert_eq!(resp.status(), StatusCode::OK);
+        // 1. Health & Public Templates
+        let (st, _) = send_json(&app, Method::GET, "/health", None, None).await;
+        assert_eq!(st, StatusCode::OK);
+        let (st, tpls) = send_json(&app, Method::GET, "/api/v1/templates", None, None).await;
+        assert_eq!(st, StatusCode::OK);
+        assert!(tpls["data"].as_array().unwrap().len() >= 4);
 
-        // Public templates endpoint from docs-service under /api/v1/templates
-        let resp = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/v1/templates")
-                    .body(Body::empty())
-                    .expect("valid request"),
-            )
-            .await
-            .expect("router response");
-        assert_eq!(resp.status(), StatusCode::OK);
+        // 2. Register Founder Workspace
+        let (st, reg) = send_json(
+            &app,
+            Method::POST,
+            "/api/v1/auth/register",
+            None,
+            Some(json!({
+                "email": "ceo@ethereal-startup.dev",
+                "full_name": "Startup Founder",
+                "password": "productionpassword123",
+                "workspace_name": "Ethereal Startup"
+            })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::CREATED);
+        let token = reg["data"]["access_token"].as_str().unwrap().to_string();
 
-        // Public sandbox endpoint from identity-service under /api/v1/auth/sandbox
-        let resp = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method(Method::POST)
-                    .uri("/api/v1/auth/sandbox")
-                    .body(Body::empty())
-                    .expect("valid request"),
-            )
-            .await
-            .expect("router response");
-        assert_eq!(resp.status(), StatusCode::CREATED);
+        // 3. Create Project
+        let (st, proj) = send_json(
+            &app,
+            Method::POST,
+            "/api/v1/projects",
+            Some(&token),
+            Some(json!({ "key": "ETH", "name": "v1 Launch" })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::CREATED);
+        let project_id = proj["data"]["id"].as_str().unwrap().to_string();
+
+        // 4. Create & Complete Kanban Task
+        let (st, task) = send_json(
+            &app,
+            Method::POST,
+            "/api/v1/tasks",
+            Some(&token),
+            Some(json!({
+                "project_id": project_id,
+                "title": "Deploy v1.0.0 to Vercel and VM",
+                "priority": "urgent",
+                "status": "in_progress"
+            })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::CREATED);
+        let task_id = task["data"]["id"].as_str().unwrap().to_string();
+
+        let (st, _) = send_json(
+            &app,
+            Method::PATCH,
+            &format!("/api/v1/tasks/{task_id}/move"),
+            Some(&token),
+            Some(json!({ "status": "done", "position": 100 })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+
+        // 5. Create Linked Notion PRD Doc & Search it
+        let (st, doc) = send_json(
+            &app,
+            Method::POST,
+            "/api/v1/docs",
+            Some(&token),
+            Some(json!({
+                "title": "v1.0 Launch PRD",
+                "template_id": "prd",
+                "project_id": project_id
+            })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::CREATED);
+        assert_eq!(doc["data"]["project_id"], project_id);
+
+        let (st, hits) = send_json(
+            &app,
+            Method::GET,
+            "/api/v1/docs/search?q=Requirements",
+            Some(&token),
+            None,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(hits["data"].as_array().unwrap().len(), 1);
+
+        // 6. Verify Dashboard KPIs
+        let (st, dash) =
+            send_json(&app, Method::GET, "/api/v1/dashboard", Some(&token), None).await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(dash["data"]["kpis"]["active_projects"], 1);
+        assert_eq!(dash["data"]["kpis"]["completed_this_week"], 1);
+
+        // 7. Sandbox Tenant Isolation: Sandbox user MUST see 0 founder projects
+        let (st, sandbox) = send_json(&app, Method::POST, "/api/v1/auth/sandbox", None, None).await;
+        assert_eq!(st, StatusCode::CREATED);
+        let sandbox_token = sandbox["data"]["access_token"].as_str().unwrap();
+
+        let (st, sandbox_projects) = send_json(
+            &app,
+            Method::GET,
+            "/api/v1/projects",
+            Some(sandbox_token),
+            None,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(sandbox_projects["data"].as_array().unwrap().len(), 0);
     }
 }
