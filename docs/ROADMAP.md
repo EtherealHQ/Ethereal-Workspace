@@ -21,10 +21,10 @@ This roadmap tracks every **Phase**, **Microphase**, **Git Branch**, **Release T
 ---
 
 ## Phase 2 — Identity, Auth, RBAC & Multi-Workspace *(Release: `release/v0.2.0` -> Tag `v0.2.0`)*
-- [ ] **2.1** (`feat/identity-auth`): `identity-service` Domain & Application — Register, Login, Argon2id password hashing, JWT Access + Refresh tokens, `/auth/me`.
-- [ ] **2.2** (`feat/identity-workspaces-rbac`): Multi-Workspace CRUD, Workspace switching, Member invitations, RBAC enforcement (`owner`, `admin`, `member`, `guest`).
-- [ ] **2.3** (`feat/identity-sandbox-mode`): One-Click Demo / Sandbox Mode — isolated ephemeral sandbox workspace & pre-seeded demo credentials so prospects/investors can test safely without polluting production data.
-- [ ] **2.4** (`feat/identity-postgres-repo`): Supabase PostgreSQL `sqlx` repository + In-Memory repository + full unit & handler tests.
+- [x] **2.1** (`feat/identity-auth`): `identity-service` Domain & Application — Register, Login, Argon2id password hashing, JWT Access + Refresh tokens, `/auth/me`.
+- [x] **2.2** (`feat/identity-workspaces-rbac`): Multi-Workspace CRUD, Workspace switching, Member invitations, RBAC enforcement (`owner`, `admin`, `member`, `guest`).
+- [x] **2.3** (`feat/identity-sandbox-mode`): One-Click Demo / Sandbox Mode — isolated ephemeral sandbox workspace & pre-seeded demo credentials so prospects/investors can test safely without polluting production data.
+- [x] **2.4** (`feat/identity-postgres-repo`): Supabase PostgreSQL `sqlx` repository + In-Memory repository + full unit & handler tests.
 - **DoD:** Auth + RBAC + Sandbox working end-to-end with unit tests passing.
 
 ---
