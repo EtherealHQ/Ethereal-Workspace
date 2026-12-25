@@ -5,6 +5,13 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
+### Added
+- `api-gateway` complete Clean Architecture reverse proxy with route resolution, JWT verification guard, trusted header forwarding (`x-user-id`, `x-workspace-id`, `x-workspace-role`, `x-sandbox-mode`, `x-request-id`), sliding-window rate limiter (`429 Too Many Requests`), strict CORS, 2MB body limit, and upstream timeouts.
+- Unified Cross-Service Global Search (`GET /api/v1/search?q=...`) concurrently aggregating Projects, Tasks, and Notion Docs for `Cmd+K`.
+- Aligned `vercel-adapter` to mount all 3 microservices under identical `/api/v1/*` paths via `build_api_router()` / `build_api_router_with_pool(pool)`.
+
 ## [0.4.0] - 2026-12-25
 
 ### Added
