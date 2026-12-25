@@ -28,7 +28,7 @@ dependencies = [
 
 [[package]]
 name = "api-gateway"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -374,7 +374,7 @@ dependencies = [
 
 [[package]]
 name = "docs-service"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -862,7 +862,7 @@ dependencies = [
 
 [[package]]
 name = "identity-service"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "async-trait",
@@ -1283,7 +1283,7 @@ dependencies = [
 
 [[package]]
 name = "project-service"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -1294,6 +1294,7 @@ dependencies = [
  "shared-kernel",
  "sqlx",
  "tokio",
+ "tower",
  "tower-http",
  "tracing",
  "uuid",
@@ -1691,7 +1692,7 @@ dependencies = [
 
 [[package]]
 name = "shared-kernel"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chrono",
@@ -2394,7 +2395,7 @@ checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "vercel-adapter"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "docs-service",
