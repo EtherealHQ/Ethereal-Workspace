@@ -5,6 +5,13 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-26
+
+### Added
+- Readiness probes (`GET /ready`) across all 4 microservices (`api-gateway`, `identity-service`, `project-service`, `docs-service`) verifying Supabase/PostgreSQL connectivity (`SELECT 1`) with `503 Service Unavailable` degradation reporting.
+- OWASP security headers middleware on `api-gateway` (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`).
+- GitHub Actions CI/CD workflows (`.github/workflows/ci.yml` for Rust fmt/clippy/test + Frontend typecheck/build; `.github/workflows/release.yml` for automated GitHub Releases on `v*` tags).
+
 ## [0.8.0] - 2026-12-26
 
 ### Added
