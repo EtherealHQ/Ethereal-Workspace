@@ -1,1 +1,5 @@
-//! Application layer for docs-service (CRUD, nested tree, favorites, full-text search use cases).
+pub mod dto;
+pub mod service;
+
+pub use dto::{CreateDocInput, MoveDocInput, SearchDocsQuery, ToggleFavoriteInput, UpdateDocInput};
+pub use service::DocsUseCases;
