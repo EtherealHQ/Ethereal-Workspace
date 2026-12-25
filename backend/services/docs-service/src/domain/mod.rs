@@ -1,2 +1,8 @@
-//! Domain layer for docs-service (Document entity, tree hierarchy rules, repository traits).
-//! Zero framework or database imports allowed.
+pub mod entities;
+pub mod repositories;
+
+pub use entities::{
+    built_in_templates, BreadcrumbItem, DocDetailView, DocFilter, DocSearchHit, DocStatus,
+    DocTemplate, DocTreeNode, Document,
+};
+pub use repositories::DocsRepository;
