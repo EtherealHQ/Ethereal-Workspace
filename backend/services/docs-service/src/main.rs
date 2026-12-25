@@ -1,5 +1,5 @@
-use docs_service::build_router;
-use shared_kernel::init_tracing;
+use docs_service::{build_router, build_router_with_pool};
+use shared_kernel::{create_pg_pool, init_tracing, DbConfig};
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
 use tracing::info;
@@ -18,13 +18,25 @@ async fn main() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(8083);
 
+    let storage_mode = std::env::var("STORAGE_MODE").unwrap_or_else(|_| "memory".to_string());
+    let app = if storage_mode.eq_ignore_ascii_case("postgres") {
+        let db_cfg =
+            DbConfig::from_env().expect("DATABASE_URL required when STORAGE_MODE=postgres");
+        let pool = create_pg_pool(&db_cfg)
+            .await
+            .expect("failed to connect to PostgreSQL/Supabase");
+        info!("docs-service connected to PostgreSQL/Supabase (schema: docs.*)");
+        build_router_with_pool(pool)
+    } else {
+        info!("docs-service running in in-memory sandbox mode");
+        build_router()
+    };
+
     let addr: SocketAddr = format!("{host}:{port}")
         .parse()
         .expect("valid bind address");
 
-    let app = build_router();
     info!("docs-service listening on http://{addr}");
-
     let listener = TcpListener::bind(addr)
         .await
         .expect("failed to bind docs-service listener");
