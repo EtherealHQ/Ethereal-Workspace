@@ -66,3 +66,24 @@ impl HealthResponse {
         }
     }
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReadinessResponse {
+    pub service: String,
+    pub status: String,
+    pub storage: String,
+    pub version: String,
+    pub timestamp: DateTime<Utc>,
+}
+
+impl ReadinessResponse {
+    pub fn ready(service: impl Into<String>, storage: impl Into<String>) -> Self {
+        Self {
+            service: service.into(),
+            status: "ready".to_string(),
+            storage: storage.into(),
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            timestamp: Utc::now(),
+        }
+    }
+}

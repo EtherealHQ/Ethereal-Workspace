@@ -13,5 +13,5 @@ pub use auth::{
 pub use db::{check_pg_health, create_pg_pool, DbConfig};
 pub use error::{ApiErrorBody, DomainError};
 pub use events::{DomainEvent, EventEnvelope};
-pub use response::{ApiResponse, HealthResponse, PageMeta, PaginatedResponse};
+pub use response::{ApiResponse, HealthResponse, PageMeta, PaginatedResponse, ReadinessResponse};
 pub use telemetry::init_tracing;
