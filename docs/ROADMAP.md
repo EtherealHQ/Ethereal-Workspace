@@ -68,9 +68,9 @@ This roadmap tracks every **Phase**, **Microphase**, **Git Branch**, **Release T
 ---
 
 ## Phase 7 — Frontend Feature Modules: Dashboard, Linear Board & Notion Wiki *(Release: `release/v0.7.0` -> Tag `v0.7.0`)*
-- [ ] **7.1** (`feat/frontend-dashboard`): Workspace Overview (`/`) — KPI Stat Cards, "My Assigned Tasks", Upcoming Deadlines, Recent Activity Feed, Quick Actions (`+ New Task`, `+ New Doc`, `+ New Project`).
-- [ ] **7.2** (`feat/frontend-projects-kanban`): Projects & Task Board (`/projects`, `/projects/:id`) — Switchable Drag-and-Drop **Kanban Board** + **Data Table / List View**, Filters (assignee, priority, label, search), and Slide-over **Task Detail Drawer** (subtasks, markdown description, comments).
-- [ ] **7.3** (`feat/frontend-docs-notion-wiki`): **Notion-Style Team Docs Workspace (`/docs`, `/docs/:id`)**:
+- [x] **7.1** (`feat/frontend-dashboard`): Workspace Overview (`/`) — KPI Stat Cards, "My Assigned Tasks", Upcoming Deadlines, Recent Activity Feed, Quick Actions (`+ New Task`, `+ New Doc`, `+ New Project`).
+- [x] **7.2** (`feat/frontend-projects-kanban`): Projects & Task Board (`/projects`, `/projects/:id`) — Switchable Drag-and-Drop **Kanban Board** + **Data Table / List View**, Filters (assignee, priority, label, search), and Slide-over **Task Detail Drawer** (subtasks, markdown description, comments).
+- [x] **7.3** (`feat/frontend-docs-notion-wiki`): **Notion-Style Team Docs Workspace (`/docs`, `/docs/:id`)**:
   - Collapsible nested page tree in sidebar (create subpage, favorite/pin, delete, breadcrumbs).
   - Page Header with selectable Icon, Cover banner, Properties bar (Linked Project, Status, Tags, Last Updated).
   - **Slash-Command (`/`) Block/Markdown Editor** (`/h1`, `/h2`, `/todo`, `/code`, `/callout`, `/table`, `/quote`, `/divider`) with split/toggle Live Preview, auto-save status indicator, Page Template picker, and Export Markdown.
@@ -79,25 +79,25 @@ This roadmap tracks every **Phase**, **Microphase**, **Git Branch**, **Release T
 ---
 
 ## Phase 8 — Real-Time Sync, Multi-Device PWA & Power-User UX *(Release: `release/v0.8.0` -> Tag `v0.8.0`)*
-- [ ] **8.1** (`feat/optimistic-ui-cache`): Optimistic UI mutations for Kanban drag-and-drop, subtask toggles, and Notion doc auto-save with automatic rollback on failure.
-- [ ] **8.2** (`feat/realtime-sync`): Live workspace sync (Supabase Realtime / SSE polling fallback — compatible with both Vercel Serverless & VM) for multi-device collaboration.
-- [ ] **8.3** (`feat/pwa-shortcuts`): Progressive Web App (`manifest.webmanifest`, icons, offline-aware shell) + Linear/Notion keyboard shortcuts (`C` new task, `N` new doc, `G+D` dashboard, `G+P` projects, `Cmd+K` palette).
+- [x] **8.1** (`feat/optimistic-ui-cache`): Optimistic UI mutations for Kanban drag-and-drop, subtask toggles, and Notion doc auto-save with automatic rollback on failure.
+- [x] **8.2** (`feat/realtime-sync`): Live workspace sync (Supabase Realtime / SSE polling fallback — compatible with both Vercel Serverless & VM) for multi-device collaboration.
+- [x] **8.3** (`feat/pwa-shortcuts`): Progressive Web App (`manifest.webmanifest`, icons, offline-aware shell) + Linear/Notion keyboard shortcuts (`C` new task, `N` new doc, `G+D` dashboard, `G+P` projects, `Cmd+K` palette).
 - **DoD:** Opening the same workspace on Laptop + Mobile syncs changes cleanly and installs as a PWA.
 
 ---
 
 ## Phase 9 — Production Hardening, Observability & CI/CD *(Release: `release/v0.9.0` -> Tag `v0.9.0`)*
-- [ ] **9.1** (`feat/security-audit-log`): Security hardening (OWASP API checklist, input sanitization, rate-limit tuning, workspace audit trail endpoint & UI log).
-- [ ] **9.2** (`feat/observability-readiness`): `/health` (liveness) + `/ready` (Supabase DB ping readiness), structured JSON logs with `x-request-id` correlation across all 4 services.
-- [ ] **9.3** (`chore/github-actions-ci`): GitHub Actions workflows — CI on PR (`cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `pnpm typecheck && pnpm build`) + automated GitHub Release notes on `v*` tags.
+- [x] **9.1** (`feat/security-audit-log`): Security hardening (OWASP API checklist, input sanitization, rate-limit tuning, workspace audit trail endpoint & UI log).
+- [x] **9.2** (`feat/observability-readiness`): `/health` (liveness) + `/ready` (Supabase DB ping readiness), structured JSON logs with `x-request-id` correlation across all 4 services.
+- [x] **9.3** (`chore/github-actions-ci`): GitHub Actions workflows — CI on PR (`cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`, `pnpm typecheck && pnpm build`) + automated GitHub Release notes on `v*` tags.
 - **DoD:** Green CI pipeline, zero clippy warnings, full audit & readiness probes verified.
 
 ---
 
 ## Phase 10 — Multi-Target Deployment, Load Testing & v1.0.0 Launch *(Release: `release/v1.0.0` -> Tag `v1.0.0`)*
-- [ ] **10.1** (`test/e2e-suite`): End-to-End API & UI verification suite covering Auth -> Workspace -> Project -> Kanban -> Notion Docs -> Global Search -> Sandbox isolation.
-- [ ] **10.2** (`docs/deployment-playbooks`): Production deployment playbooks & scripts for:
+- [x] **10.1** (`test/e2e-suite`): End-to-End API & UI verification suite covering Auth -> Workspace -> Project -> Kanban -> Notion Docs -> Global Search -> Sandbox isolation.
+- [x] **10.2** (`docs/deployment-playbooks`): Production deployment playbooks & scripts for:
   - **Target 1:** 100% Full Vercel + Supabase (zero-cost startup launch).
   - **Target 2:** Self-hosted VM / VPS (`docker-compose.prod.yml` + Caddy/Nginx automatic HTTPS + Supabase).
-- [ ] **10.3** (`release/v1.0.0`): Final `CHANGELOG.md`, open-source `README.md` with architecture diagrams & screenshots, merge to `main`, create annotated tag **`v1.0.0`**.
+- [x] **10.3** (`release/v1.0.0`): Final `CHANGELOG.md`, open-source `README.md` with architecture diagrams & screenshots, merge to `main`, create annotated tag **`v1.0.0`**.
 - **DoD:** Production-hardened **Ethereal Workspace v1.0.0** live and battle-tested on both Vercel and VM!
