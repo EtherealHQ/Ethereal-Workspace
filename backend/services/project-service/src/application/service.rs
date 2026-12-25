@@ -1,11 +1,12 @@
 use crate::application::dto::{
     CreateCommentInput, CreateCycleInput, CreateLabelInput, CreateProjectInput, CreateSubtaskInput,
-    CreateTaskInput, MoveTaskInput, ToggleSubtaskInput, UpdateProjectInput, UpdateTaskInput,
+    CreateTaskInput, MoveTaskInput, ToggleSubtaskInput, UpdateCycleInput, UpdateProjectInput,
+    UpdateTaskInput,
 };
 use crate::domain::{
-    ActivityItem, Comment, Cycle, CycleStatus, DashboardKpis, DashboardSummary, Label, Project,
-    ProjectRepository, ProjectStatus, Subtask, Task, TaskDetailView, TaskFilter, TaskPriority,
-    TaskStatus,
+    ActivityItem, Comment, Cycle, CycleStatus, DashboardKpis, DashboardSummary, IssueType, Label,
+    Project, ProjectRepository, ProjectStatus, Subtask, Task, TaskDetailView, TaskFilter,
+    TaskPriority, TaskStatus,
 };
 use chrono::{Duration, Utc};
 use shared_kernel::{DomainError, JwtService, RequestContext};
@@ -196,10 +197,76 @@ impl ProjectUseCases {
                 name: input.name.trim().to_string(),
                 start_date: input.start_date,
                 end_date: input.end_date,
-                status: input.status.unwrap_or(CycleStatus::Active),
+                status: input.status.unwrap_or(CycleStatus::Planned),
                 created_at: Utc::now(),
             })
             .await
+    }
+
+    pub async fn update_cycle(
+        &self,
+        ctx: &RequestContext,
+        project_id: Uuid,
+        cycle_id: Uuid,
+        input: UpdateCycleInput,
+    ) -> Result<Cycle, DomainError> {
+        Self::require_write(ctx)?;
+        self.get_project(ctx, project_id).await?;
+        let mut cycle = self
+            .repo
+            .find_cycle(ctx.workspace_id, cycle_id)
+            .await?
+            .filter(|c| c.project_id == project_id)
+            .ok_or_else(|| DomainError::NotFound("Sprint / cycle not found".into()))?;
+
+        let prev_status = cycle.status;
+        if let Some(name) = input.name {
+            let trimmed = name.trim();
+            if trimmed.is_empty() {
+                return Err(DomainError::Validation("Cycle name cannot be empty".into()));
+            }
+            cycle.name = trimmed.to_string();
+        }
+        if let Some(sd) = input.start_date {
+            cycle.start_date = sd;
+        }
+        if let Some(ed) = input.end_date {
+            cycle.end_date = ed;
+        }
+        if cycle.end_date < cycle.start_date {
+            return Err(DomainError::Validation(
+                "Cycle end_date must be on or after start_date".into(),
+            ));
+        }
+        if let Some(status) = input.status {
+            cycle.status = status;
+        }
+
+        let updated = self.repo.update_cycle(cycle).await?;
+
+        // Jira Sprint Completion: roll unfinished issues back to Backlog (cycle_id = None)
+        if prev_status != CycleStatus::Completed && updated.status == CycleStatus::Completed {
+            let sprint_tasks = self
+                .repo
+                .list_tasks(
+                    ctx.workspace_id,
+                    &TaskFilter {
+                        project_id: Some(project_id),
+                        cycle_id: Some(cycle_id),
+                        ..TaskFilter::default()
+                    },
+                )
+                .await?;
+            for mut task in sprint_tasks {
+                if task.status != TaskStatus::Done {
+                    task.cycle_id = None;
+                    task.updated_at = Utc::now();
+                    let _ = self.repo.update_task(task).await;
+                }
+            }
+        }
+
+        Ok(updated)
     }
 
     // --- Labels ---
@@ -284,6 +351,14 @@ impl ProjectUseCases {
         let status = input.status.unwrap_or(TaskStatus::Todo);
         let now = Utc::now();
 
+        if let Some(pts) = input.story_points {
+            if !(0..=100).contains(&pts) {
+                return Err(DomainError::Validation(
+                    "Story points must be between 0 and 100".into(),
+                ));
+            }
+        }
+
         let task = self
             .repo
             .create_task(Task {
@@ -294,6 +369,8 @@ impl ProjectUseCases {
                 identifier: identifier.clone(),
                 title: title.clone(),
                 description_md: input.description_md.unwrap_or_default(),
+                issue_type: input.issue_type.unwrap_or(IssueType::Task),
+                story_points: input.story_points,
                 status,
                 priority: input.priority.unwrap_or(TaskPriority::Medium),
                 position: (seq as i32) * 1000,
@@ -354,6 +431,19 @@ impl ProjectUseCases {
         if let Some(desc) = input.description_md {
             task.description_md = desc;
         }
+        if let Some(issue_type) = input.issue_type {
+            task.issue_type = issue_type;
+        }
+        if let Some(story_points) = input.story_points {
+            if let Some(pts) = story_points {
+                if !(0..=100).contains(&pts) {
+                    return Err(DomainError::Validation(
+                        "Story points must be between 0 and 100".into(),
+                    ));
+                }
+            }
+            task.story_points = story_points;
+        }
         if let Some(status) = input.status {
             if status == TaskStatus::Done && task.completed_at.is_none() {
                 task.completed_at = Some(now);
@@ -366,7 +456,7 @@ impl ProjectUseCases {
             task.priority = priority;
         }
         if let Some(cycle_id) = input.cycle_id {
-            task.cycle_id = Some(cycle_id);
+            task.cycle_id = cycle_id;
         }
         if let Some(assignee_id) = input.assignee_id {
             task.assignee_id = Some(assignee_id);
