@@ -5,6 +5,12 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-26
+
+### Fixed
+- Synchronously capture `viewTransitionName = "active-issue-panel"` on the clicked Kanban card before `document.startViewTransition()` so the native GPU shared-element morph triggers cleanly on both open and close.
+- Visually verified non-blocking docked Side-Peek layout (`0` dimmed backdrops, `0` console errors, instant card-to-card switching) in live browser.
+
 ## [1.1.1] - 2026-12-26
 
 ### Changed
