@@ -5,6 +5,15 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
+### Added
+- `project-service` full Clean Architecture implementation (`domain`, `application`, `infrastructure`, `presentation`).
+- Projects, Cycles/Sprints, and Workspace Labels CRUD with auto-generated Linear-style task identifiers (`ETH-1`, `ETH-2`, ...).
+- Kanban Board tasks (`backlog`, `todo`, `in_progress`, `in_review`, `done`), drag-and-drop column/position reordering (`PATCH /tasks/{id}/move`), multi-facet filters, Subtasks, Markdown Comments, and Activity Feed.
+- Workspace Overview Dashboard KPI aggregation endpoint (`GET /dashboard`).
+- Dual `PostgresProjectRepository` (`projects.*` Supabase schema) & `InMemoryProjectRepository` with full HTTP integration tests.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added
