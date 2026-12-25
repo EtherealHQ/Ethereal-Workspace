@@ -5,6 +5,15 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-25
+
+### Added
+- `docs-service` full Clean Architecture implementation (`domain`, `application`, `infrastructure`, `presentation`).
+- Notion-style nested page tree (`GET /docs/tree`), ancestor breadcrumbs & child pages (`GET /docs/{id}`), cycle-prevention on re-parenting (`PATCH /docs/{id}/move`), and optimistic locking (`expected_version`) for safe auto-save.
+- Built-in Notion starter templates (`GET /templates`: PRD, Meeting Notes, Technical RFC, Sprint Retro), Favorites (`PATCH /docs/{id}/favorite`), Page Properties (`cover_url`, `status`, `tags`, `project_id`).
+- PostgreSQL GIN Full-Text Search (`search_tsv` + `ts_rank` + `ts_headline`) and ranked in-memory search fallback (`GET /docs/search`).
+- Append-only SQL migration `20260101000002_notion_mvp_fields.sql`.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added

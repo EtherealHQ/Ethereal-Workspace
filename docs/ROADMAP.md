@@ -39,13 +39,13 @@ This roadmap tracks every **Phase**, **Microphase**, **Git Branch**, **Release T
 ---
 
 ## Phase 4 — Notion-Style Team Docs / Wiki & Full-Text Search *(Release: `release/v0.4.0` -> Tag `v0.4.0`)*
-- [ ] **4.1** (`feat/docs-nested-tree`): `docs-service` Nested Page Hierarchy (`parent_id` unlimited depth, tree builder, cycle-prevention validation, sidebar position reordering, page icon & cover image metadata).
-- [ ] **4.2** (`feat/docs-notion-mvp-features`): Notion-style MVP backend capabilities:
+- [x] **4.1** (`feat/docs-nested-tree`): `docs-service` Nested Page Hierarchy (`parent_id` unlimited depth, tree builder, cycle-prevention validation, sidebar position reordering, page icon & cover image metadata).
+- [x] **4.2** (`feat/docs-notion-mvp-features`): Notion-style MVP backend capabilities:
   - Block-friendly Markdown content + auto-save optimistic locking (`version` / `updated_at`).
   - **Page Properties & Relations:** Link doc to a Project (`project_id`), tags, status (`draft`, `published`, `archived`), and Favorites/Pinned pages.
   - **Page Templates:** Built-in starter templates (Meeting Notes, PRD, RFC, Sprint Retro, Onboarding Guide).
   - **Backlinks & Breadcrumbs:** Compute ancestor breadcrumb trail and linked project context.
-- [ ] **4.3** (`feat/docs-fulltext-search`): PostgreSQL Full-Text Search (`search_tsv` GIN index with title/body ranking) + snippet highlighting + unified search DTO for `Cmd+K`.
+- [x] **4.3** (`feat/docs-fulltext-search`): PostgreSQL Full-Text Search (`search_tsv` GIN index with title/body ranking) + snippet highlighting + unified search DTO for `Cmd+K`.
 - **DoD:** Nested Wiki tree, templates, favorites, project links, and FTS working with Postgres + In-Memory repos & tests.
 
 ---
