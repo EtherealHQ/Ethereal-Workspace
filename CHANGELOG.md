@@ -5,6 +5,14 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-26
+
+### Added
+- **True Notion Interactive Block Editor (`NotionBlockEditor.tsx`)**: Block-by-block WYSIWYG canvas (H1/H2/H3, interactive To-Do checkboxes, Bullet list, Callout, Quote, Code block, Divider) with hover `+` / `⋮⋮` drag-to-reorder handles, floating `/` slash-command picker right under the active block, and Blocks/Markdown mode toggle.
+- **Unified Linear + Notion Sidebar (`AppShell.tsx`)**: Live Projects list (color dots + keys) and collapsible Nested Team Wiki tree with inline `+` subpage creation directly in the main workspace sidebar.
+- **Jira / Linear Board Density (`ProjectBoardPage.tsx`)**: Active Sprint velocity progress bar, status icons per column, color-coded priority indicators, Quick Filter pills (`All Issues`, `My Issues`, `Urgent & High`), colored label pills, and assignee initials avatars.
+- **Rich Auto-Seeded Sandbox (`sandboxSeed.ts`)**: One-click Sandbox now auto-provisions 2 projects, active sprint, 8 realistic Kanban issues (with subtasks, labels, comments), and 4 nested Notion Wiki pages so first-time users never land on an empty screen.
+
 ## [1.0.0] - 2026-12-26
 
 ### Added
