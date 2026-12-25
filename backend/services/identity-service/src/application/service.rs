@@ -1,0 +1,572 @@
+use crate::application::dto::{
+    AuthResponse, CreateWorkspaceInput, InviteMemberInput, LoginInput, MeResponse, RegisterInput,
+    SwitchWorkspaceInput, UpdateMemberRoleInput, UserDto, WorkspaceSummaryDto,
+};
+use crate::domain::{
+    entities::{slugify, MemberView, Membership, User, Workspace},
+    repositories::{IdentityRepository, PasswordHasher},
+};
+use chrono::Utc;
+use shared_kernel::{DomainError, JwtService, RequestContext, WorkspaceRole};
+use std::sync::Arc;
+use uuid::Uuid;
+
+#[derive(Clone)]
+pub struct IdentityUseCases {
+    repo: Arc<dyn IdentityRepository>,
+    hasher: Arc<dyn PasswordHasher>,
+    jwt: JwtService,
+}
+
+impl IdentityUseCases {
+    pub fn new(
+        repo: Arc<dyn IdentityRepository>,
+        hasher: Arc<dyn PasswordHasher>,
+        jwt: JwtService,
+    ) -> Self {
+        Self { repo, hasher, jwt }
+    }
+
+    pub fn jwt_service(&self) -> &JwtService {
+        &self.jwt
+    }
+
+    pub async fn register(&self, input: RegisterInput) -> Result<AuthResponse, DomainError> {
+        let email = normalize_email(&input.email)?;
+        let full_name = input.full_name.trim().to_string();
+        if full_name.is_empty() {
+            return Err(DomainError::Validation("Full name is required".into()));
+        }
+        if input.password.len() < 8 {
+            return Err(DomainError::Validation(
+                "Password must be at least 8 characters".into(),
+            ));
+        }
+
+        if self.repo.find_user_by_email(&email).await?.is_some() {
+            return Err(DomainError::Conflict(format!(
+                "An account with email '{email}' already exists"
+            )));
+        }
+
+        let now = Utc::now();
+        let password_hash = self.hasher.hash_password(&input.password)?;
+        let user = self
+            .repo
+            .create_user(User {
+                id: Uuid::new_v4(),
+                email: email.clone(),
+                full_name: full_name.clone(),
+                password_hash,
+                avatar_url: None,
+                is_sandbox: false,
+                created_at: now,
+                updated_at: now,
+            })
+            .await?;
+
+        let ws_name = input
+            .workspace_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .unwrap_or_else(|| format!("{full_name}'s Workspace"));
+
+        let workspace = self
+            .create_unique_workspace(&ws_name, "layers", false, user.id)
+            .await?;
+
+        self.repo
+            .create_membership(Membership {
+                id: Uuid::new_v4(),
+                workspace_id: workspace.id,
+                user_id: user.id,
+                role: WorkspaceRole::Owner,
+                created_at: now,
+            })
+            .await?;
+
+        let access_token = self.jwt.sign(
+            user.id,
+            user.email.clone(),
+            workspace.id,
+            WorkspaceRole::Owner,
+            false,
+        )?;
+
+        let active_workspace = WorkspaceSummaryDto::from_pair(workspace, WorkspaceRole::Owner);
+        Ok(AuthResponse {
+            access_token,
+            token_type: "Bearer".to_string(),
+            user: user.into(),
+            workspaces: vec![active_workspace.clone()],
+            active_workspace,
+        })
+    }
+
+    pub async fn login(&self, input: LoginInput) -> Result<AuthResponse, DomainError> {
+        let email = normalize_email(&input.email)?;
+        let user = self
+            .repo
+            .find_user_by_email(&email)
+            .await?
+            .ok_or_else(|| DomainError::Unauthorized("Invalid email or password".into()))?;
+
+        let valid = self
+            .hasher
+            .verify_password(&input.password, &user.password_hash)?;
+        if !valid {
+            return Err(DomainError::Unauthorized(
+                "Invalid email or password".into(),
+            ));
+        }
+
+        let workspaces_raw = self.repo.list_workspaces_for_user(user.id).await?;
+        let (first_ws, first_role) = workspaces_raw.first().cloned().ok_or_else(|| {
+            DomainError::Internal("User has no workspace memberships".to_string())
+        })?;
+
+        let access_token = self.jwt.sign(
+            user.id,
+            user.email.clone(),
+            first_ws.id,
+            first_role,
+            user.is_sandbox,
+        )?;
+
+        let workspaces: Vec<WorkspaceSummaryDto> = workspaces_raw
+            .into_iter()
+            .map(|(ws, role)| WorkspaceSummaryDto::from_pair(ws, role))
+            .collect();
+        let active_workspace = WorkspaceSummaryDto::from_pair(first_ws, first_role);
+
+        Ok(AuthResponse {
+            access_token,
+            token_type: "Bearer".to_string(),
+            user: user.into(),
+            active_workspace,
+            workspaces,
+        })
+    }
+
+    /// One-Click Demo / Sandbox Mode: provisions an isolated ephemeral user + workspace
+    /// so OSS visitors & startup prospects can explore without affecting real data.
+    pub async fn start_sandbox(&self) -> Result<AuthResponse, DomainError> {
+        let now = Utc::now();
+        let short_id = &Uuid::new_v4().simple().to_string()[..8];
+        let email = format!("sandbox-{short_id}@demo.ethereal.local");
+        let password_hash = self.hasher.hash_password(&format!("sandbox-{short_id}"))?;
+
+        let user = self
+            .repo
+            .create_user(User {
+                id: Uuid::new_v4(),
+                email,
+                full_name: format!("Demo Explorer ({short_id})"),
+                password_hash,
+                avatar_url: None,
+                is_sandbox: true,
+                created_at: now,
+                updated_at: now,
+            })
+            .await?;
+
+        let workspace = self
+            .create_unique_workspace(
+                &format!("Ethereal Sandbox {short_id}"),
+                "sparkles",
+                true,
+                user.id,
+            )
+            .await?;
+
+        self.repo
+            .create_membership(Membership {
+                id: Uuid::new_v4(),
+                workspace_id: workspace.id,
+                user_id: user.id,
+                role: WorkspaceRole::Owner,
+                created_at: now,
+            })
+            .await?;
+
+        let access_token = self.jwt.sign(
+            user.id,
+            user.email.clone(),
+            workspace.id,
+            WorkspaceRole::Owner,
+            true,
+        )?;
+
+        let active_workspace = WorkspaceSummaryDto::from_pair(workspace, WorkspaceRole::Owner);
+        Ok(AuthResponse {
+            access_token,
+            token_type: "Bearer".to_string(),
+            user: user.into(),
+            workspaces: vec![active_workspace.clone()],
+            active_workspace,
+        })
+    }
+
+    pub async fn get_me(&self, ctx: &RequestContext) -> Result<MeResponse, DomainError> {
+        let user = self
+            .repo
+            .find_user_by_id(ctx.user_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("User not found".into()))?;
+
+        let workspaces = self
+            .repo
+            .list_workspaces_for_user(ctx.user_id)
+            .await?
+            .into_iter()
+            .map(|(ws, role)| WorkspaceSummaryDto::from_pair(ws, role))
+            .collect();
+
+        Ok(MeResponse {
+            user: UserDto::from(user),
+            active_workspace_id: ctx.workspace_id,
+            active_role: ctx.role,
+            workspaces,
+        })
+    }
+
+    pub async fn list_workspaces(
+        &self,
+        ctx: &RequestContext,
+    ) -> Result<Vec<WorkspaceSummaryDto>, DomainError> {
+        let list = self.repo.list_workspaces_for_user(ctx.user_id).await?;
+        Ok(list
+            .into_iter()
+            .map(|(ws, role)| WorkspaceSummaryDto::from_pair(ws, role))
+            .collect())
+    }
+
+    pub async fn create_workspace(
+        &self,
+        ctx: &RequestContext,
+        input: CreateWorkspaceInput,
+    ) -> Result<WorkspaceSummaryDto, DomainError> {
+        let name = input.name.trim().to_string();
+        if name.is_empty() {
+            return Err(DomainError::Validation("Workspace name is required".into()));
+        }
+        let icon = input
+            .icon
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("layers");
+
+        let workspace = self
+            .create_unique_workspace(&name, icon, ctx.is_sandbox, ctx.user_id)
+            .await?;
+
+        self.repo
+            .create_membership(Membership {
+                id: Uuid::new_v4(),
+                workspace_id: workspace.id,
+                user_id: ctx.user_id,
+                role: WorkspaceRole::Owner,
+                created_at: Utc::now(),
+            })
+            .await?;
+
+        Ok(WorkspaceSummaryDto::from_pair(
+            workspace,
+            WorkspaceRole::Owner,
+        ))
+    }
+
+    pub async fn switch_workspace(
+        &self,
+        ctx: &RequestContext,
+        input: SwitchWorkspaceInput,
+    ) -> Result<AuthResponse, DomainError> {
+        let membership = self
+            .repo
+            .find_membership(input.workspace_id, ctx.user_id)
+            .await?
+            .ok_or_else(|| {
+                DomainError::Forbidden("You are not a member of the target workspace".into())
+            })?;
+
+        let user = self
+            .repo
+            .find_user_by_id(ctx.user_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("User not found".into()))?;
+
+        let workspace = self
+            .repo
+            .find_workspace_by_id(input.workspace_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("Workspace not found".into()))?;
+
+        let access_token = self.jwt.sign(
+            user.id,
+            user.email.clone(),
+            workspace.id,
+            membership.role,
+            workspace.is_sandbox,
+        )?;
+
+        let workspaces = self
+            .repo
+            .list_workspaces_for_user(user.id)
+            .await?
+            .into_iter()
+            .map(|(ws, role)| WorkspaceSummaryDto::from_pair(ws, role))
+            .collect();
+
+        Ok(AuthResponse {
+            access_token,
+            token_type: "Bearer".to_string(),
+            user: user.into(),
+            active_workspace: WorkspaceSummaryDto::from_pair(workspace, membership.role),
+            workspaces,
+        })
+    }
+
+    pub async fn list_members(
+        &self,
+        ctx: &RequestContext,
+        workspace_id: Uuid,
+    ) -> Result<Vec<MemberView>, DomainError> {
+        self.ensure_member(workspace_id, ctx.user_id).await?;
+        self.repo.list_members(workspace_id).await
+    }
+
+    pub async fn invite_member(
+        &self,
+        ctx: &RequestContext,
+        workspace_id: Uuid,
+        input: InviteMemberInput,
+    ) -> Result<MemberView, DomainError> {
+        let actor_membership = self.ensure_member(workspace_id, ctx.user_id).await?;
+        if !actor_membership.role.can_manage_members() {
+            return Err(DomainError::Forbidden(
+                "Only workspace owners or admins can invite members".into(),
+            ));
+        }
+        if input.role == WorkspaceRole::Owner && actor_membership.role != WorkspaceRole::Owner {
+            return Err(DomainError::Forbidden(
+                "Only a workspace owner can assign the owner role".into(),
+            ));
+        }
+
+        let email = normalize_email(&input.email)?;
+        let now = Utc::now();
+
+        let target_user = match self.repo.find_user_by_email(&email).await? {
+            Some(existing) => existing,
+            None => {
+                let default_name = input
+                    .full_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string)
+                    .unwrap_or_else(|| email.split('@').next().unwrap_or("Teammate").to_string());
+                let temp_pass = self.hasher.hash_password(&Uuid::new_v4().to_string())?;
+                self.repo
+                    .create_user(User {
+                        id: Uuid::new_v4(),
+                        email: email.clone(),
+                        full_name: default_name,
+                        password_hash: temp_pass,
+                        avatar_url: None,
+                        is_sandbox: ctx.is_sandbox,
+                        created_at: now,
+                        updated_at: now,
+                    })
+                    .await?
+            }
+        };
+
+        if self
+            .repo
+            .find_membership(workspace_id, target_user.id)
+            .await?
+            .is_some()
+        {
+            return Err(DomainError::Conflict(format!(
+                "User '{email}' is already a member of this workspace"
+            )));
+        }
+
+        let membership = self
+            .repo
+            .create_membership(Membership {
+                id: Uuid::new_v4(),
+                workspace_id,
+                user_id: target_user.id,
+                role: input.role,
+                created_at: now,
+            })
+            .await?;
+
+        Ok(MemberView {
+            membership_id: membership.id,
+            workspace_id,
+            user_id: target_user.id,
+            email: target_user.email,
+            full_name: target_user.full_name,
+            avatar_url: target_user.avatar_url,
+            role: membership.role,
+            joined_at: membership.created_at,
+        })
+    }
+
+    pub async fn update_member_role(
+        &self,
+        ctx: &RequestContext,
+        workspace_id: Uuid,
+        target_user_id: Uuid,
+        input: UpdateMemberRoleInput,
+    ) -> Result<Membership, DomainError> {
+        let actor = self.ensure_member(workspace_id, ctx.user_id).await?;
+        if !actor.role.can_manage_members() {
+            return Err(DomainError::Forbidden(
+                "Only workspace owners or admins can update member roles".into(),
+            ));
+        }
+
+        let target = self
+            .repo
+            .find_membership(workspace_id, target_user_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("Member not found in workspace".into()))?;
+
+        if target.role == WorkspaceRole::Owner && actor.role != WorkspaceRole::Owner {
+            return Err(DomainError::Forbidden(
+                "Only an owner can modify another owner's role".into(),
+            ));
+        }
+        if target_user_id == ctx.user_id
+            && actor.role == WorkspaceRole::Owner
+            && input.role != WorkspaceRole::Owner
+        {
+            let owners = self
+                .repo
+                .list_members(workspace_id)
+                .await?
+                .into_iter()
+                .filter(|m| m.role == WorkspaceRole::Owner)
+                .count();
+            if owners <= 1 {
+                return Err(DomainError::Validation(
+                    "Cannot demote the last workspace owner".into(),
+                ));
+            }
+        }
+
+        self.repo
+            .update_member_role(workspace_id, target_user_id, input.role)
+            .await
+    }
+
+    pub async fn remove_member(
+        &self,
+        ctx: &RequestContext,
+        workspace_id: Uuid,
+        target_user_id: Uuid,
+    ) -> Result<(), DomainError> {
+        let actor = self.ensure_member(workspace_id, ctx.user_id).await?;
+        if !actor.role.can_manage_members() && ctx.user_id != target_user_id {
+            return Err(DomainError::Forbidden(
+                "Insufficient permissions to remove this member".into(),
+            ));
+        }
+
+        let target = self
+            .repo
+            .find_membership(workspace_id, target_user_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("Member not found in workspace".into()))?;
+
+        if target.role == WorkspaceRole::Owner {
+            let owners = self
+                .repo
+                .list_members(workspace_id)
+                .await?
+                .into_iter()
+                .filter(|m| m.role == WorkspaceRole::Owner)
+                .count();
+            if owners <= 1 {
+                return Err(DomainError::Validation(
+                    "Cannot remove the last workspace owner".into(),
+                ));
+            }
+        }
+
+        self.repo
+            .delete_membership(workspace_id, target_user_id)
+            .await
+    }
+
+    async fn ensure_member(
+        &self,
+        workspace_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Membership, DomainError> {
+        self.repo
+            .find_membership(workspace_id, user_id)
+            .await?
+            .ok_or_else(|| DomainError::Forbidden("Not a member of this workspace".into()))
+    }
+
+    async fn create_unique_workspace(
+        &self,
+        name: &str,
+        icon: &str,
+        is_sandbox: bool,
+        created_by: Uuid,
+    ) -> Result<Workspace, DomainError> {
+        let base_slug = {
+            let s = slugify(name);
+            if s.is_empty() {
+                "workspace".to_string()
+            } else {
+                s
+            }
+        };
+
+        let slug = if self
+            .repo
+            .find_workspace_by_slug(&base_slug)
+            .await?
+            .is_some()
+        {
+            let suffix = &Uuid::new_v4().simple().to_string()[..6];
+            format!("{base_slug}-{suffix}")
+        } else {
+            base_slug
+        };
+
+        let now = Utc::now();
+        self.repo
+            .create_workspace(Workspace {
+                id: Uuid::new_v4(),
+                name: name.to_string(),
+                slug,
+                icon: icon.to_string(),
+                is_sandbox,
+                created_by,
+                created_at: now,
+                updated_at: now,
+            })
+            .await
+    }
+}
+
+fn normalize_email(raw: &str) -> Result<String, DomainError> {
+    let trimmed = raw.trim().to_ascii_lowercase();
+    if trimmed.is_empty() || !trimmed.contains('@') || !trimmed.contains('.') {
+        return Err(DomainError::Validation(
+            "Valid email address is required".into(),
+        ));
+    }
+    Ok(trimmed)
+}

@@ -1,0 +1,107 @@
+use crate::domain::entities::{User, Workspace};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use shared_kernel::WorkspaceRole;
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct RegisterInput {
+    pub email: String,
+    pub full_name: String,
+    pub password: String,
+    pub workspace_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct LoginInput {
+    pub email: String,
+    pub password: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateWorkspaceInput {
+    pub name: String,
+    pub icon: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SwitchWorkspaceInput {
+    pub workspace_id: Uuid,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct InviteMemberInput {
+    pub email: String,
+    pub full_name: Option<String>,
+    pub role: WorkspaceRole,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UpdateMemberRoleInput {
+    pub role: WorkspaceRole,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserDto {
+    pub id: Uuid,
+    pub email: String,
+    pub full_name: String,
+    pub avatar_url: Option<String>,
+    pub is_sandbox: bool,
+    pub created_at: DateTime<Utc>,
+}
+
+impl From<User> for UserDto {
+    fn from(u: User) -> Self {
+        Self {
+            id: u.id,
+            email: u.email,
+            full_name: u.full_name,
+            avatar_url: u.avatar_url,
+            is_sandbox: u.is_sandbox,
+            created_at: u.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceSummaryDto {
+    pub id: Uuid,
+    pub name: String,
+    pub slug: String,
+    pub icon: String,
+    pub role: WorkspaceRole,
+    pub is_sandbox: bool,
+    pub created_at: DateTime<Utc>,
+}
+
+impl WorkspaceSummaryDto {
+    pub fn from_pair(ws: Workspace, role: WorkspaceRole) -> Self {
+        Self {
+            id: ws.id,
+            name: ws.name,
+            slug: ws.slug,
+            icon: ws.icon,
+            role,
+            is_sandbox: ws.is_sandbox,
+            created_at: ws.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuthResponse {
+    pub access_token: String,
+    pub token_type: String,
+    pub user: UserDto,
+    pub active_workspace: WorkspaceSummaryDto,
+    pub workspaces: Vec<WorkspaceSummaryDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MeResponse {
+    pub user: UserDto,
+    pub active_workspace_id: Uuid,
+    pub active_role: WorkspaceRole,
+    pub workspaces: Vec<WorkspaceSummaryDto>,
+}
