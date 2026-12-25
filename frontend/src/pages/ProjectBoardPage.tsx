@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react"
+import { useMemo, useRef, useState, type FormEvent } from "react"
 import { flushSync } from "react-dom"
 import { Link, useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -82,19 +82,6 @@ function getInitials(name?: string | null): string {
     .toUpperCase()
 }
 
-function runViewTransition(update: () => void) {
-  const doc = document as Document & {
-    startViewTransition?: (cb: () => void) => void
-  }
-  if (typeof doc.startViewTransition === "function") {
-    doc.startViewTransition(() => {
-      flushSync(update)
-    })
-  } else {
-    update()
-  }
-}
-
 export function ProjectBoardPage() {
   const { projectId } = useParams<{ projectId: string }>()
   const { user } = useAuth()
@@ -102,13 +89,51 @@ export function ProjectBoardPage() {
 
   const [viewMode, setViewMode] = useState<"kanban" | "table">("kanban")
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
-  const [morphingCardId, setMorphingCardId] = useState<string | null>(null)
+  const cardRefs = useRef<Record<string, HTMLElement | null>>({})
 
-  const selectTaskWithTransition = (taskId: string | null) => {
-    if (taskId === selectedTaskId) return
-    setMorphingCardId(taskId || selectedTaskId)
-    runViewTransition(() => {
-      setSelectedTaskId(taskId)
+  const selectTaskWithTransition = (nextTaskId: string | null) => {
+    if (nextTaskId === selectedTaskId) return
+    const prevTaskId = selectedTaskId
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => { finished: Promise<void> }
+    }
+
+    if (typeof doc.startViewTransition !== "function") {
+      setSelectedTaskId(nextTaskId)
+      return
+    }
+
+    // Opening from a Kanban card: tag the clicked card BEFORE old snapshot
+    const sourceCard = !prevTaskId && nextTaskId ? cardRefs.current[nextTaskId] : null
+    if (sourceCard) {
+      sourceCard.style.viewTransitionName = "active-issue-panel"
+    }
+
+    const transition = doc.startViewTransition(() => {
+      if (sourceCard) {
+        sourceCard.style.viewTransitionName = ""
+      }
+      flushSync(() => {
+        setSelectedTaskId(nextTaskId)
+      })
+      // Closing back to a Kanban card: tag the destination card in the NEW snapshot
+      if (prevTaskId && !nextTaskId) {
+        const destCard = cardRefs.current[prevTaskId]
+        if (destCard) {
+          destCard.style.viewTransitionName = "active-issue-panel"
+        }
+      }
+    })
+
+    transition.finished.finally(() => {
+      if (prevTaskId) {
+        const destCard = cardRefs.current[prevTaskId]
+        if (destCard) destCard.style.viewTransitionName = ""
+      }
+      if (nextTaskId) {
+        const card = cardRefs.current[nextTaskId]
+        if (card) card.style.viewTransitionName = ""
+      }
     })
   }
   const [search, setSearch] = useState("")
@@ -488,21 +513,18 @@ export function ProjectBoardPage() {
                   ) : (
                     colTasks.map((task) => {
                       const isSelected = selectedTaskId === task.id
-                      const useSharedTag = !selectedTaskId && morphingCardId === task.id
                       return (
                       <article
                         key={task.id}
+                        ref={(el) => {
+                          cardRefs.current[task.id] = el
+                        }}
                         draggable
                         onDragStart={() => setDraggedTaskId(task.id)}
                         onDragEnd={() => {
                           setDraggedTaskId(null)
                           setDragOverColumn(null)
                         }}
-                        style={
-                          useSharedTag
-                            ? { viewTransitionName: "active-issue-panel" }
-                            : undefined
-                        }
                         className={`group rounded-xl border bg-card p-3 text-card-foreground shadow-xs transition-all ${
                           isSelected
                             ? "border-primary ring-2 ring-primary/30"
