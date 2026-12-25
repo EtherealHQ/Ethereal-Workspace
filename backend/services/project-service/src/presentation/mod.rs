@@ -8,9 +8,8 @@ use axum::{
 };
 use tower_http::trace::TraceLayer;
 
-pub fn router(use_cases: ProjectUseCases) -> Router {
+pub fn api_router(use_cases: ProjectUseCases) -> Router {
     Router::new()
-        .route("/health", get(handlers::health))
         .route("/dashboard", get(handlers::dashboard))
         .route(
             "/projects",
@@ -49,6 +48,10 @@ pub fn router(use_cases: ProjectUseCases) -> Router {
         .route("/tasks/{task_id}/comments", post(handlers::add_comment))
         .layer(TraceLayer::new_for_http())
         .with_state(use_cases)
+}
+
+pub fn router(use_cases: ProjectUseCases) -> Router {
+    api_router(use_cases).route("/health", get(handlers::health))
 }
 
 #[cfg(test)]
