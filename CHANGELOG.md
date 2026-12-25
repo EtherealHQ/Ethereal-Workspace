@@ -5,6 +5,14 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-26
+
+### Added
+- Full cross-service E2E integration test (`full_e2e_startup_workspace_lifecycle_and_sandbox_isolation`) validating Register -> Project -> Kanban Task -> Move Done -> Linked Notion PRD Doc -> Search -> Dashboard KPIs -> Sandbox Multi-Tenant Isolation.
+- Production VM/VPS deployment stack (`docker-compose.prod.yml`, `deploy/Caddyfile` automatic HTTPS, `deploy/nginx.conf`).
+- Multi-Target Deployment Playbook (`docs/DEPLOYMENT.md`) covering Supabase migrations + Target 1 (Vercel) + Target 2 (Self-Hosted VM/VPS).
+- Production open-source `README.md` with architecture diagram, feature overview, and quickstart.
+
 ## [0.9.0] - 2026-12-26
 
 ### Added
