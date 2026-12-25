@@ -5,6 +5,14 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-25
+
+### Added
+- `/frontend` Vite + React 19 + TypeScript strict + Tailwind CSS v4 + `@etherealui/react` application shell.
+- Native CSS variable Light/Dark + OKLCH accent theme engine (`default`, `indigo`, `emerald`, `amber`, `rose`) strictly following Ethereal UI Golden Token Pairing rules.
+- Multi-device responsive App Shell (collapsible desktop sidebar, mobile navigation drawer + bottom quick bar, Workspace Switcher, Sandbox Mode banner, and `Cmd/Ctrl + K` Global Command Palette).
+- Login / Register + One-Click Sandbox Mode (`/login`) and Workspace Settings + Team RBAC Management (`/settings`).
+
 ## [0.5.0] - 2026-12-25
 
 ### Added
