@@ -186,6 +186,42 @@ pub struct Label {
     pub created_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IssueType {
+    Epic,
+    Story,
+    Task,
+    Bug,
+}
+
+impl fmt::Display for IssueType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Epic => write!(f, "epic"),
+            Self::Story => write!(f, "story"),
+            Self::Task => write!(f, "task"),
+            Self::Bug => write!(f, "bug"),
+        }
+    }
+}
+
+impl FromStr for IssueType {
+    type Err = DomainError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.to_ascii_lowercase().as_str() {
+            "epic" => Ok(Self::Epic),
+            "story" => Ok(Self::Story),
+            "task" => Ok(Self::Task),
+            "bug" => Ok(Self::Bug),
+            other => Err(DomainError::Validation(format!(
+                "Invalid issue type: {other}"
+            ))),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Task {
     pub id: Uuid,
@@ -195,6 +231,8 @@ pub struct Task {
     pub identifier: String,
     pub title: String,
     pub description_md: String,
+    pub issue_type: IssueType,
+    pub story_points: Option<i32>,
     pub status: TaskStatus,
     pub priority: TaskPriority,
     pub position: i32,
@@ -252,6 +290,8 @@ pub struct TaskDetailView {
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct TaskFilter {
     pub project_id: Option<Uuid>,
+    pub cycle_id: Option<Uuid>,
+    pub issue_type: Option<IssueType>,
     pub status: Option<TaskStatus>,
     pub priority: Option<TaskPriority>,
     pub assignee_id: Option<Uuid>,

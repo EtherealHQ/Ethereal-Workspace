@@ -39,8 +39,21 @@ export interface MemberView {
 }
 
 export type ProjectStatus = "active" | "paused" | "completed" | "archived"
+export type CycleStatus = "planned" | "active" | "completed"
+export type IssueType = "epic" | "story" | "task" | "bug"
 export type TaskStatus = "backlog" | "todo" | "in_progress" | "in_review" | "done"
 export type TaskPriority = "urgent" | "high" | "medium" | "low"
+
+export interface Cycle {
+  id: string
+  workspace_id: string
+  project_id: string
+  name: string
+  start_date: string
+  end_date: string
+  status: CycleStatus
+  created_at: string
+}
 
 export interface Project {
   id: string
@@ -73,6 +86,8 @@ export interface Task {
   identifier: string
   title: string
   description_md: string
+  issue_type: IssueType
+  story_points?: number | null
   status: TaskStatus
   priority: TaskPriority
   position: number

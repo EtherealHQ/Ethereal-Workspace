@@ -123,6 +123,33 @@ impl ProjectRepository for InMemoryProjectRepository {
         Ok(cycle)
     }
 
+    async fn find_cycle(
+        &self,
+        workspace_id: Uuid,
+        cycle_id: Uuid,
+    ) -> Result<Option<Cycle>, DomainError> {
+        let g = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        Ok(g.cycles
+            .get(&cycle_id)
+            .filter(|c| c.workspace_id == workspace_id)
+            .cloned())
+    }
+
+    async fn update_cycle(&self, cycle: Cycle) -> Result<Cycle, DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        if !g.cycles.contains_key(&cycle.id) {
+            return Err(DomainError::NotFound("Cycle not found".into()));
+        }
+        g.cycles.insert(cycle.id, cycle.clone());
+        Ok(cycle)
+    }
+
     async fn list_cycles(
         &self,
         workspace_id: Uuid,
@@ -231,6 +258,18 @@ impl ProjectRepository for InMemoryProjectRepository {
                 filter
                     .project_id
                     .map(|id| t.project_id == id)
+                    .unwrap_or(true)
+            })
+            .filter(|t| {
+                filter
+                    .cycle_id
+                    .map(|cid| t.cycle_id == Some(cid))
+                    .unwrap_or(true)
+            })
+            .filter(|t| {
+                filter
+                    .issue_type
+                    .map(|it| t.issue_type == it)
                     .unwrap_or(true)
             })
             .filter(|t| filter.status.map(|s| t.status == s).unwrap_or(true))

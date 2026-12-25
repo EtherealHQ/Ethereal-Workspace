@@ -51,7 +51,7 @@ export function DocsPage() {
   const [editorMode, setEditorMode] = useState<"blocks" | "markdown">("blocks")
   const [saveState, setSaveState] = useState<"saved" | "dirty" | "saving" | "conflict">("saved")
   const [coverMenuOpen, setCoverMenuOpen] = useState(false)
-  const [fullWidth, setFullWidth] = useState(true)
+  const [fullWidth, setFullWidth] = useState(false)
   const versionRef = useRef<number>(1)
 
   const { data: tree } = useQuery({
@@ -233,7 +233,11 @@ export function DocsPage() {
   }
 
   return (
-    <article className="w-full overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm">
+    <article
+      className={`mx-auto w-full overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm transition-all ${
+        fullWidth ? "max-w-none" : "max-w-4xl"
+      }`}
+    >
       {/* Page Cover */}
       {coverUrl && (
         <div className="h-36 w-full border-b border-border" style={{ background: coverUrl }} />

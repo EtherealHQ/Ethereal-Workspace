@@ -1,6 +1,6 @@
 use crate::domain::{
-    ActivityItem, Comment, Cycle, CycleStatus, Label, Project, ProjectRepository, ProjectStatus,
-    Subtask, Task, TaskFilter, TaskPriority, TaskStatus,
+    ActivityItem, Comment, Cycle, CycleStatus, IssueType, Label, Project, ProjectRepository,
+    ProjectStatus, Subtask, Task, TaskFilter, TaskPriority, TaskStatus,
 };
 use async_trait::async_trait;
 use shared_kernel::DomainError;
@@ -82,6 +82,7 @@ fn row_to_project(row: &sqlx::postgres::PgRow) -> Result<Project, DomainError> {
 fn row_to_task(row: &sqlx::postgres::PgRow, label_ids: Vec<Uuid>) -> Result<Task, DomainError> {
     let status_str: String = row.try_get("status").map_err(map_sqlx_err)?;
     let priority_str: String = row.try_get("priority").map_err(map_sqlx_err)?;
+    let issue_type_str: String = row.try_get("issue_type").map_err(map_sqlx_err)?;
     Ok(Task {
         id: row.try_get("id").map_err(map_sqlx_err)?,
         workspace_id: row.try_get("workspace_id").map_err(map_sqlx_err)?,
@@ -90,6 +91,8 @@ fn row_to_task(row: &sqlx::postgres::PgRow, label_ids: Vec<Uuid>) -> Result<Task
         identifier: row.try_get("identifier").map_err(map_sqlx_err)?,
         title: row.try_get("title").map_err(map_sqlx_err)?,
         description_md: row.try_get("description_md").map_err(map_sqlx_err)?,
+        issue_type: IssueType::from_str(&issue_type_str)?,
+        story_points: row.try_get("story_points").map_err(map_sqlx_err)?,
         status: TaskStatus::from_str(&status_str)?,
         priority: TaskPriority::from_str(&priority_str)?,
         position: row.try_get("position").map_err(map_sqlx_err)?,
@@ -231,6 +234,61 @@ impl ProjectRepository for PostgresProjectRepository {
         Ok(cycle)
     }
 
+    async fn find_cycle(
+        &self,
+        workspace_id: Uuid,
+        cycle_id: Uuid,
+    ) -> Result<Option<Cycle>, DomainError> {
+        let row = sqlx::query(
+            "SELECT id, workspace_id, project_id, name, start_date, end_date, status, created_at FROM projects.cycles WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(cycle_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+
+        match row {
+            Some(r) => {
+                let status_str: String = r.try_get("status").map_err(map_sqlx_err)?;
+                Ok(Some(Cycle {
+                    id: r.try_get("id").map_err(map_sqlx_err)?,
+                    workspace_id: r.try_get("workspace_id").map_err(map_sqlx_err)?,
+                    project_id: r.try_get("project_id").map_err(map_sqlx_err)?,
+                    name: r.try_get("name").map_err(map_sqlx_err)?,
+                    start_date: r.try_get("start_date").map_err(map_sqlx_err)?,
+                    end_date: r.try_get("end_date").map_err(map_sqlx_err)?,
+                    status: CycleStatus::from_str(&status_str)?,
+                    created_at: r.try_get("created_at").map_err(map_sqlx_err)?,
+                }))
+            }
+            None => Ok(None),
+        }
+    }
+
+    async fn update_cycle(&self, cycle: Cycle) -> Result<Cycle, DomainError> {
+        let res = sqlx::query(
+            r#"
+            UPDATE projects.cycles
+            SET name = $3, start_date = $4, end_date = $5, status = $6
+            WHERE workspace_id = $1 AND id = $2
+            "#,
+        )
+        .bind(cycle.workspace_id)
+        .bind(cycle.id)
+        .bind(&cycle.name)
+        .bind(cycle.start_date)
+        .bind(cycle.end_date)
+        .bind(cycle.status.to_string())
+        .execute(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+        if res.rows_affected() == 0 {
+            return Err(DomainError::NotFound("Cycle not found".into()));
+        }
+        Ok(cycle)
+    }
+
     async fn list_cycles(
         &self,
         workspace_id: Uuid,
@@ -326,10 +384,10 @@ impl ProjectRepository for PostgresProjectRepository {
             r#"
             INSERT INTO projects.tasks (
                 id, workspace_id, project_id, cycle_id, identifier, title, description_md,
-                status, priority, position, assignee_id, assignee_name, reporter_id,
-                due_date, completed_at, created_at, updated_at
+                issue_type, story_points, status, priority, position, assignee_id, assignee_name,
+                reporter_id, due_date, completed_at, created_at, updated_at
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
             "#,
         )
         .bind(task.id)
@@ -339,6 +397,8 @@ impl ProjectRepository for PostgresProjectRepository {
         .bind(&task.identifier)
         .bind(&task.title)
         .bind(&task.description_md)
+        .bind(task.issue_type.to_string())
+        .bind(task.story_points)
         .bind(task.status.to_string())
         .bind(task.priority.to_string())
         .bind(task.position)
@@ -365,8 +425,8 @@ impl ProjectRepository for PostgresProjectRepository {
         let row = sqlx::query(
             r#"
             SELECT id, workspace_id, project_id, cycle_id, identifier, title, description_md,
-                   status, priority, position, assignee_id, assignee_name, reporter_id,
-                   due_date, completed_at, created_at, updated_at
+                   issue_type, story_points, status, priority, position, assignee_id, assignee_name,
+                   reporter_id, due_date, completed_at, created_at, updated_at
             FROM projects.tasks
             WHERE workspace_id = $1 AND id = $2
             "#,
@@ -393,6 +453,7 @@ impl ProjectRepository for PostgresProjectRepository {
     ) -> Result<Vec<Task>, DomainError> {
         let status_str = filter.status.map(|s| s.to_string());
         let priority_str = filter.priority.map(|p| p.to_string());
+        let issue_type_str = filter.issue_type.map(|it| it.to_string());
         let search_pattern = filter
             .q
             .as_ref()
@@ -403,20 +464,24 @@ impl ProjectRepository for PostgresProjectRepository {
         let rows = sqlx::query(
             r#"
             SELECT id, workspace_id, project_id, cycle_id, identifier, title, description_md,
-                   status, priority, position, assignee_id, assignee_name, reporter_id,
-                   due_date, completed_at, created_at, updated_at
+                   issue_type, story_points, status, priority, position, assignee_id, assignee_name,
+                   reporter_id, due_date, completed_at, created_at, updated_at
             FROM projects.tasks
             WHERE workspace_id = $1
               AND ($2::uuid IS NULL OR project_id = $2)
-              AND ($3::text IS NULL OR status = $3)
-              AND ($4::text IS NULL OR priority = $4)
-              AND ($5::uuid IS NULL OR assignee_id = $5)
-              AND ($6::text IS NULL OR title ILIKE $6 OR identifier ILIKE $6 OR description_md ILIKE $6)
+              AND ($3::uuid IS NULL OR cycle_id = $3)
+              AND ($4::text IS NULL OR issue_type = $4)
+              AND ($5::text IS NULL OR status = $5)
+              AND ($6::text IS NULL OR priority = $6)
+              AND ($7::uuid IS NULL OR assignee_id = $7)
+              AND ($8::text IS NULL OR title ILIKE $8 OR identifier ILIKE $8 OR description_md ILIKE $8)
             ORDER BY position ASC, created_at ASC
             "#,
         )
         .bind(workspace_id)
         .bind(filter.project_id)
+        .bind(filter.cycle_id)
+        .bind(issue_type_str)
         .bind(status_str)
         .bind(priority_str)
         .bind(filter.assignee_id)
@@ -443,9 +508,9 @@ impl ProjectRepository for PostgresProjectRepository {
         let res = sqlx::query(
             r#"
             UPDATE projects.tasks
-            SET cycle_id = $3, title = $4, description_md = $5, status = $6, priority = $7,
-                position = $8, assignee_id = $9, assignee_name = $10, due_date = $11,
-                completed_at = $12, updated_at = $13
+            SET cycle_id = $3, title = $4, description_md = $5, issue_type = $6, story_points = $7,
+                status = $8, priority = $9, position = $10, assignee_id = $11, assignee_name = $12,
+                due_date = $13, completed_at = $14, updated_at = $15
             WHERE workspace_id = $1 AND id = $2
             "#,
         )
@@ -454,6 +519,8 @@ impl ProjectRepository for PostgresProjectRepository {
         .bind(task.cycle_id)
         .bind(&task.title)
         .bind(&task.description_md)
+        .bind(task.issue_type.to_string())
+        .bind(task.story_points)
         .bind(task.status.to_string())
         .bind(task.priority.to_string())
         .bind(task.position)

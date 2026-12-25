@@ -1,7 +1,7 @@
 use crate::application::{
     CreateCommentInput, CreateCycleInput, CreateLabelInput, CreateProjectInput, CreateSubtaskInput,
-    CreateTaskInput, MoveTaskInput, ProjectUseCases, ToggleSubtaskInput, UpdateProjectInput,
-    UpdateTaskInput,
+    CreateTaskInput, MoveTaskInput, ProjectUseCases, ToggleSubtaskInput, UpdateCycleInput,
+    UpdateProjectInput, UpdateTaskInput,
 };
 use crate::domain::{
     Comment, Cycle, DashboardSummary, Label, Project, Subtask, Task, TaskDetailView, TaskFilter,
@@ -107,6 +107,16 @@ pub async fn create_cycle(
     Ok(ApiResponse::ok(cycle)
         .with_request_id(ctx.request_id)
         .into_status_response(StatusCode::CREATED))
+}
+
+pub async fn update_cycle(
+    State(uc): State<ProjectUseCases>,
+    AuthContext(ctx): AuthContext,
+    Path((project_id, cycle_id)): Path<(Uuid, Uuid)>,
+    Json(input): Json<UpdateCycleInput>,
+) -> Result<Json<ApiResponse<Cycle>>, DomainError> {
+    let cycle = uc.update_cycle(&ctx, project_id, cycle_id, input).await?;
+    Ok(Json(ApiResponse::ok(cycle).with_request_id(ctx.request_id)))
 }
 
 pub async fn list_labels(
