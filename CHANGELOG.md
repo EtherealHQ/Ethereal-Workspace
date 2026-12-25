@@ -5,6 +5,12 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-26
+
+### Changed
+- Replaced blocking dimmed modal overlay on Kanban issue click with a **Non-Blocking Docked Side-Peek Inspector** (`TaskDetailDrawer.tsx`) with Expand/Compact toggle and active card ring highlight (`ProjectBoardPage.tsx`).
+- Added zero-JS-overhead **Native GPU Shared Element Transitions** (`document.startViewTransition` + `view-transition-name: active-issue-panel`) with `prefers-reduced-motion` support.
+
 ## [1.1.0] - 2026-12-26
 
 ### Added
