@@ -59,10 +59,10 @@ This roadmap tracks every **Phase**, **Microphase**, **Git Branch**, **Release T
 ---
 
 ## Phase 6 — Frontend Core Shell & Ethereal UI Design System *(Release: `release/v0.6.0` -> Tag `v0.6.0`)*
-- [ ] **6.1** (`feat/frontend-scaffold`): Scaffold `/frontend` (Vite + React 19 + TS strict + Tailwind v4 + `@etherealui/react` + `lucide-react` + TanStack Query + React Router).
-- [ ] **6.2** (`feat/frontend-theme-engine`): Dark-first telemetry theme (`#09090b` / `#121215`), Light/Dark toggle, and Ethereal OKLCH theme preset switcher following Golden Token Pairing Rule.
-- [ ] **6.3** (`feat/frontend-app-shell`): Multi-device responsive App Shell (Desktop collapsible sidebar, Tablet/Mobile drawer & bottom nav), Workspace Switcher, Global `Cmd/Ctrl + K` Command Palette.
-- [ ] **6.4** (`feat/frontend-auth-sandbox`): `/login`, `/register`, One-Click Sandbox Showcase Mode entry + persistent sandbox banner, and `/settings` (Workspace profile, Member invites, RBAC role management).
+- [x] **6.1** (`feat/frontend-scaffold`): Scaffold `/frontend` (Vite + React 19 + TS strict + Tailwind v4 + `@etherealui/react` + `lucide-react` + TanStack Query + React Router).
+- [x] **6.2** (`feat/frontend-theme-engine`): Dark-first telemetry theme (`#09090b` / `#121215`), Light/Dark toggle, and Ethereal OKLCH theme preset switcher following Golden Token Pairing Rule.
+- [x] **6.3** (`feat/frontend-app-shell`): Multi-device responsive App Shell (Desktop collapsible sidebar, Tablet/Mobile drawer & bottom nav), Workspace Switcher, Global `Cmd/Ctrl + K` Command Palette.
+- [x] **6.4** (`feat/frontend-auth-sandbox`): `/login`, `/register`, One-Click Sandbox Showcase Mode entry + persistent sandbox banner, and `/settings` (Workspace profile, Member invites, RBAC role management).
 - **DoD:** Responsive App Shell + Auth + Sandbox verified on Desktop & Mobile viewports; `pnpm build` green.
 
 ---
