@@ -5,6 +5,14 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-26
+
+### Fixed
+- Removed `max-w-[1440px]` wrapper in `AppShell.tsx` so Kanban boards, Overview, and Docs stretch cleanly edge-to-edge on wide monitors (`flex-1 min-w-[260px]` Kanban columns).
+- Replaced dimmed/blurred modal backdrop on Dashboard Quick Actions (`+ New Task`, `+ New Doc`, `+ New Project`) with an inline non-blocking Quick-Create composer bar, and removed heavy blur scrims across all overlays.
+- Upgraded `DocsPage.tsx` to full-width Notion canvas by default with a real `Full width / Standard width` toggle in the document header.
+- Added thin theme-aware scrollbars in `globals.css` eliminating the harsh white horizontal scrollbar under Kanban boards.
+
 ## [1.1.2] - 2026-12-26
 
 ### Fixed
