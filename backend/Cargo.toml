@@ -1,0 +1,47 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/shared-kernel",
+    "services/api-gateway",
+    "services/identity-service",
+    "services/project-service",
+    "services/docs-service",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+# Async Runtime & Web
+tokio = { version = "1.43", features = ["full"] }
+axum = { version = "0.8", features = ["macros"] }
+tower = { version = "0.5", features = ["util", "timeout"] }
+tower-http = { version = "0.6", features = ["cors", "trace", "request-id", "util", "limit"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+
+# Serialization & Validation
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+uuid = { version = "1.12", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+
+# Database (PostgreSQL / Supabase Pooler compatible)
+sqlx = { version = "0.8", features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "migrate"] }
+
+# Auth & Security
+jsonwebtoken = "9.3"
+argon2 = "0.5"
+
+# Error Handling & Traits
+thiserror = "2.0"
+async-trait = "0.1"
+
+# Observability & Config
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
+dotenvy = "0.15"
+
+# Internal Crates
+shared-kernel = { path = "crates/shared-kernel" }
