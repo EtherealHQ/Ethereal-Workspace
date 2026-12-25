@@ -1,8 +1,4 @@
-mod application;
-mod domain;
-mod infrastructure;
-mod presentation;
-
+use docs_service::build_router;
 use shared_kernel::init_tracing;
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
@@ -26,7 +22,7 @@ async fn main() {
         .parse()
         .expect("valid bind address");
 
-    let app = presentation::router();
+    let app = build_router();
     info!("docs-service listening on http://{addr}");
 
     let listener = TcpListener::bind(addr)
