@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react"
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom"
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   BookOpen,
   Check,
   ChevronDown,
+  ChevronRight,
+  FileText,
   FlaskConical,
   FolderKanban,
   Keyboard,
@@ -14,8 +17,10 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Plus,
   Search,
   Settings,
+  Star,
   Sun,
   Wifi,
   WifiOff,
@@ -23,20 +28,103 @@ import {
 } from "lucide-react"
 import { Badge } from "@etherealui/react"
 import { useAuth } from "@/context/AuthContext"
+import { apiRequest } from "@/lib/api"
 import { getSavedDarkMode, setDarkModePreference } from "@/lib/theme"
+import type { DocTreeNode, DocumentItem, Project } from "@/lib/types"
 import { ThemePickerPopover } from "@/components/theme/ThemePickerPopover"
 import { GlobalCommandPalette } from "@/components/command/GlobalCommandPalette"
 
 const NAV_ITEMS = [
   { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
-  { to: "/projects", label: "Projects", icon: FolderKanban, end: false },
-  { to: "/docs", label: "Team Docs", icon: BookOpen, end: false },
+  { to: "/projects", label: "Projects", icon: FolderKanban, end: true },
+  { to: "/docs", label: "Team Wiki", icon: BookOpen, end: true },
   { to: "/settings", label: "Settings", icon: Settings, end: false },
 ]
+
+function SidebarDocNode({
+  node,
+  depth,
+  pathname,
+  onAddSubpage,
+}: {
+  node: DocTreeNode
+  depth: number
+  pathname: string
+  onAddSubpage: (parentId: string) => void
+}) {
+  const [expanded, setExpanded] = useState(true)
+  const hasChildren = node.children.length > 0
+  const isActive = pathname === `/docs/${node.id}`
+
+  return (
+    <li>
+      <div
+        className={`group flex items-center justify-between gap-1 rounded-lg px-1.5 py-1 text-xs transition-colors ${
+          isActive
+            ? "bg-primary text-primary-foreground font-medium"
+            : "text-sidebar-foreground/85 hover:bg-muted hover:text-sidebar-foreground"
+        }`}
+        style={{ paddingLeft: `${depth * 12 + 6}px` }}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          {hasChildren ? (
+            <button
+              type="button"
+              onClick={() => setExpanded((e) => !e)}
+              aria-label={expanded ? "Collapse" : "Expand"}
+              className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded hover:bg-background/20"
+            >
+              {expanded ? (
+                <ChevronDown className="h-3 w-3" aria-hidden="true" />
+              ) : (
+                <ChevronRight className="h-3 w-3" aria-hidden="true" />
+              )}
+            </button>
+          ) : (
+            <span className="inline-block h-4 w-4 shrink-0" />
+          )}
+          <Link to={`/docs/${node.id}`} className="flex min-w-0 flex-1 items-center gap-1.5 truncate">
+            {node.is_favorite ? (
+              <Star className="h-3 w-3 shrink-0 opacity-85" aria-hidden="true" />
+            ) : (
+              <FileText className="h-3 w-3 shrink-0 opacity-70" aria-hidden="true" />
+            )}
+            <span className="truncate">{node.title}</span>
+          </Link>
+        </div>
+        <button
+          type="button"
+          onClick={() => onAddSubpage(node.id)}
+          aria-label={`Add subpage under ${node.title}`}
+          title="Add subpage"
+          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded opacity-0 transition-opacity hover:bg-background/20 group-hover:opacity-100"
+        >
+          <Plus className="h-3 w-3" aria-hidden="true" />
+        </button>
+      </div>
+      {hasChildren && expanded && (
+        <ul className="mt-0.5 space-y-0.5">
+          {node.children.map((child) => (
+            <SidebarDocNode
+              key={child.id}
+              node={child}
+              depth={depth + 1}
+              pathname={pathname}
+              onAddSubpage={onAddSubpage}
+            />
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
 
 export function AppShell() {
   const { user, activeWorkspace, workspaces, switchWorkspace, logout } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const queryClient = useQueryClient()
+
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false)
@@ -47,6 +135,32 @@ export function AppShell() {
   )
   const [isDark, setIsDark] = useState<boolean>(() => getSavedDarkMode())
   const gPressedAtRef = useRef<number>(0)
+
+  const { data: sidebarProjects } = useQuery({
+    queryKey: ["projects"],
+    queryFn: () => apiRequest<Project[]>("/projects"),
+  })
+
+  const { data: sidebarDocsTree } = useQuery({
+    queryKey: ["docs-tree"],
+    queryFn: () => apiRequest<DocTreeNode[]>("/docs/tree"),
+  })
+
+  const quickCreateDoc = useMutation({
+    mutationFn: (parent_id?: string) =>
+      apiRequest<DocumentItem>("/docs", {
+        method: "POST",
+        body: JSON.stringify({
+          title: parent_id ? "Untitled Subpage" : "Untitled Page",
+          parent_id: parent_id || null,
+        }),
+      }),
+    onSuccess: (created) => {
+      queryClient.invalidateQueries({ queryKey: ["docs-tree"] })
+      queryClient.invalidateQueries({ queryKey: ["docs-count"] })
+      navigate(`/docs/${created.id}`)
+    },
+  })
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true)
@@ -67,7 +181,6 @@ export function AppShell() {
         return
       }
 
-      // Skip navigation chords when typing inside inputs/textareas
       const tag = (e.target as HTMLElement | null)?.tagName
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return
 
@@ -129,14 +242,14 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {/* Desktop Sidebar */}
+      {/* Unified Notion + Linear Desktop Sidebar */}
       <aside
         aria-label="Primary sidebar"
         className={`hidden shrink-0 flex-col border-r border-border bg-sidebar text-sidebar-foreground transition-all duration-200 lg:flex ${
-          sidebarCollapsed ? "w-[72px]" : "w-64"
+          sidebarCollapsed ? "w-[68px]" : "w-64"
         }`}
       >
-        {/* Brand + Workspace Switcher */}
+        {/* Workspace Switcher */}
         <div className="relative flex h-14 items-center justify-between border-b border-border px-3">
           {!sidebarCollapsed ? (
             <button
@@ -145,7 +258,7 @@ export function AppShell() {
               aria-expanded={workspaceMenuOpen}
               className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
             >
-              <span className="flex min-w-0 items-center gap-2.5">
+              <span className="flex min-w-0 items-center gap-2">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
                   <Layers className="h-4 w-4" aria-hidden="true" />
                 </span>
@@ -170,13 +283,12 @@ export function AppShell() {
               type="button"
               onClick={() => setSidebarCollapsed(true)}
               aria-label="Collapse sidebar"
-              className="ml-1 inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="ml-1 inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
             </button>
           )}
 
-          {/* Workspace Switcher Popover */}
           {workspaceMenuOpen && !sidebarCollapsed && (
             <div className="absolute left-3 right-3 top-13 z-40 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg">
               <p className="px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
@@ -190,13 +302,14 @@ export function AppShell() {
                     setWorkspaceMenuOpen(false)
                     if (ws.id !== activeWorkspace?.id) {
                       await switchWorkspace(ws.id)
+                      queryClient.invalidateQueries()
                     }
                   }}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm hover:bg-muted"
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs hover:bg-muted"
                 >
                   <span className="truncate">{ws.name}</span>
                   {ws.id === activeWorkspace?.id && (
-                    <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                    <Check className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
                   )}
                 </button>
               ))}
@@ -213,40 +326,130 @@ export function AppShell() {
           )}
         </div>
 
-        {/* Navigation Links */}
-        <nav aria-label="Main navigation" className="flex-1 space-y-1 p-2.5">
+        {/* Scrollable Workspace Tree */}
+        <nav aria-label="Main navigation" className="flex-1 space-y-5 overflow-y-auto p-2.5">
           {sidebarCollapsed && (
             <button
               type="button"
               onClick={() => setSidebarCollapsed(false)}
               aria-label="Expand sidebar"
-              className="mb-2 flex h-10 w-full items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="mb-1 flex h-9 w-full items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
             </button>
           )}
 
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring ${
-                    isActive
-                      ? "bg-primary text-primary-foreground"
-                      : "text-sidebar-foreground hover:bg-muted"
-                  } ${sidebarCollapsed ? "justify-center px-0" : ""}`
-                }
-                title={sidebarCollapsed ? item.label : undefined}
-              >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                {!sidebarCollapsed && <span>{item.label}</span>}
-              </NavLink>
-            )
-          })}
+          {/* Core Views */}
+          <div className="space-y-0.5">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    `flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring ${
+                      isActive
+                        ? "bg-primary text-primary-foreground"
+                        : "text-sidebar-foreground/85 hover:bg-muted hover:text-sidebar-foreground"
+                    } ${sidebarCollapsed ? "justify-center px-0" : ""}`
+                  }
+                  title={sidebarCollapsed ? item.label : undefined}
+                >
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {!sidebarCollapsed && <span>{item.label}</span>}
+                </NavLink>
+              )
+            })}
+          </div>
+
+          {/* Live Projects List (Jira / Linear Style) */}
+          {!sidebarCollapsed && (
+            <div>
+              <div className="mb-1 flex items-center justify-between px-2">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Projects
+                </span>
+                <Link
+                  to="/projects"
+                  aria-label="Create or manage projects"
+                  title="New project"
+                  className="inline-flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+              <ul className="space-y-0.5">
+                {sidebarProjects && sidebarProjects.length > 0 ? (
+                  sidebarProjects.map((proj) => {
+                    const active = location.pathname === `/projects/${proj.id}`
+                    return (
+                      <li key={proj.id}>
+                        <Link
+                          to={`/projects/${proj.id}`}
+                          className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors ${
+                            active
+                              ? "bg-primary text-primary-foreground font-medium"
+                              : "text-sidebar-foreground/85 hover:bg-muted hover:text-sidebar-foreground"
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2 truncate">
+                            <span
+                              className="h-2 w-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: proj.color || "#6366f1" }}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">{proj.name}</span>
+                          </span>
+                          <span className="shrink-0 font-mono text-[10px] opacity-70">
+                            {proj.key}
+                          </span>
+                        </Link>
+                      </li>
+                    )
+                  })
+                ) : (
+                  <li className="px-2 py-1 text-[11px] text-muted-foreground">No projects yet</li>
+                )}
+              </ul>
+            </div>
+          )}
+
+          {/* Live Nested Team Wiki Tree (Notion Style) */}
+          {!sidebarCollapsed && (
+            <div>
+              <div className="mb-1 flex items-center justify-between px-2">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Team Wiki
+                </span>
+                <button
+                  type="button"
+                  onClick={() => quickCreateDoc.mutate(undefined)}
+                  aria-label="New wiki page"
+                  title="New page"
+                  className="inline-flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+              <ul className="space-y-0.5">
+                {sidebarDocsTree && sidebarDocsTree.length > 0 ? (
+                  sidebarDocsTree.map((node) => (
+                    <SidebarDocNode
+                      key={node.id}
+                      node={node}
+                      depth={0}
+                      pathname={location.pathname}
+                      onAddSubpage={(pid) => quickCreateDoc.mutate(pid)}
+                    />
+                  ))
+                ) : (
+                  <li className="px-2 py-1 text-[11px] text-muted-foreground">No pages yet</li>
+                )}
+              </ul>
+            </div>
+          )}
         </nav>
 
         {/* User Footer */}
@@ -308,28 +511,49 @@ export function AppShell() {
               </button>
             </div>
 
-            <nav className="flex-1 space-y-1 p-3">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon
-                return (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    end={item.end}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={({ isActive }) =>
-                      `flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium ${
-                        isActive
-                          ? "bg-primary text-primary-foreground"
-                          : "text-sidebar-foreground hover:bg-muted"
-                      }`
-                    }
-                  >
-                    <Icon className="h-4 w-4" aria-hidden="true" />
-                    <span>{item.label}</span>
-                  </NavLink>
-                )
-              })}
+            <nav className="flex-1 space-y-4 overflow-y-auto p-3">
+              <div className="space-y-1">
+                {NAV_ITEMS.map((item) => {
+                  const Icon = item.icon
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      end={item.end}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={({ isActive }) =>
+                        `flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium ${
+                          isActive
+                            ? "bg-primary text-primary-foreground"
+                            : "text-sidebar-foreground hover:bg-muted"
+                        }`
+                      }
+                    >
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                      <span>{item.label}</span>
+                    </NavLink>
+                  )
+                })}
+              </div>
+
+              {sidebarProjects && sidebarProjects.length > 0 && (
+                <div>
+                  <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Projects
+                  </p>
+                  {sidebarProjects.map((p) => (
+                    <Link
+                      key={p.id}
+                      to={`/projects/${p.id}`}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex min-h-10 items-center justify-between rounded-xl px-3 text-sm hover:bg-muted"
+                    >
+                      <span className="truncate">{p.name}</span>
+                      <span className="font-mono text-xs text-muted-foreground">{p.key}</span>
+                    </Link>
+                  ))}
+                </div>
+              )}
             </nav>
 
             <div className="border-t border-border p-3">
@@ -352,10 +576,10 @@ export function AppShell() {
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {activeWorkspace?.is_sandbox && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted px-4 py-2 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted px-4 py-1.5 text-xs text-muted-foreground">
             <span className="flex items-center gap-2 font-medium text-foreground">
               <FlaskConical className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              <span>Sandbox Mode active: isolated workspace session for demo evaluation.</span>
+              <span>Sandbox Mode: pre-seeded demo workspace isolated from production data.</span>
             </span>
             <Badge variant="outline">Isolated</Badge>
           </div>
@@ -381,7 +605,7 @@ export function AppShell() {
             >
               <span className="flex items-center gap-2 truncate">
                 <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">Search projects, tasks, docs...</span>
+                <span className="truncate">Search issues, projects, wiki...</span>
               </span>
               <kbd className="hidden rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline">
                 Ctrl K
@@ -390,7 +614,6 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Connection / Sync Status */}
             <span
               title={isOnline ? "Synced online" : "Offline mode"}
               className="hidden items-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground md:inline-flex"
@@ -403,7 +626,6 @@ export function AppShell() {
               <span>{isOnline ? "Synced" : "Offline"}</span>
             </span>
 
-            {/* Keyboard Shortcuts Trigger */}
             <button
               type="button"
               onClick={() => setShortcutsOpen(true)}
@@ -414,10 +636,8 @@ export function AppShell() {
               <Keyboard className="h-4 w-4" aria-hidden="true" />
             </button>
 
-            {/* Full 872+ Ethereal UI OKLCH Theme Picker */}
             <ThemePickerPopover />
 
-            {/* Light / Dark Mode Toggle */}
             <button
               type="button"
               onClick={toggleMode}
@@ -433,9 +653,8 @@ export function AppShell() {
           </div>
         </header>
 
-        {/* Page Outlet */}
-        <main className="flex-1 overflow-x-hidden px-4 py-6 pb-20 sm:px-6 lg:pb-8">
-          <div className="mx-auto w-full max-w-7xl">
+        <main className="flex-1 overflow-x-hidden px-4 py-5 pb-20 sm:px-6 lg:pb-8">
+          <div className="mx-auto w-full max-w-[1440px]">
             <Outlet />
           </div>
         </main>
@@ -468,7 +687,6 @@ export function AppShell() {
 
       <GlobalCommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
 
-      {/* Keyboard Shortcuts Cheat-Sheet Modal */}
       {shortcutsOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 px-4 backdrop-blur-xs"
@@ -497,9 +715,9 @@ export function AppShell() {
                 { keys: "Ctrl / Cmd + K", desc: "Open global command palette" },
                 { keys: "G then D", desc: "Go to Workspace Overview" },
                 { keys: "G then P", desc: "Go to Projects & Kanban" },
-                { keys: "G then W", desc: "Go to Team Docs / Wiki" },
+                { keys: "G then W", desc: "Go to Team Wiki" },
                 { keys: "G then S", desc: "Go to Workspace Settings" },
-                { keys: "?", desc: "Toggle this shortcuts guide" },
+                { keys: "?", desc: "Toggle shortcuts guide" },
                 { keys: "Esc", desc: "Close open dialogs or drawers" },
               ].map((s) => (
                 <li key={s.keys} className="flex items-center justify-between gap-3">

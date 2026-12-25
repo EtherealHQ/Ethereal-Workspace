@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react"
 import { apiRequest, getAuthToken, setAuthToken } from "@/lib/api"
+import { seedSandboxWorkspace } from "@/lib/sandboxSeed"
 import type { AuthResponse, UserDto, WorkspaceSummaryDto } from "@/lib/types"
 
 const SESSION_KEY = "ethereal.auth.session"
@@ -125,6 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       method: "POST",
     })
     applyAuth(res)
+    await seedSandboxWorkspace(res.user.id, res.user.full_name)
   }, [applyAuth])
 
   const switchWorkspace = useCallback(
