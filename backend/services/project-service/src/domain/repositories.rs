@@ -21,6 +21,12 @@ pub trait ProjectRepository: Send + Sync {
 
     // Cycles
     async fn create_cycle(&self, cycle: Cycle) -> Result<Cycle, DomainError>;
+    async fn find_cycle(
+        &self,
+        workspace_id: Uuid,
+        cycle_id: Uuid,
+    ) -> Result<Option<Cycle>, DomainError>;
+    async fn update_cycle(&self, cycle: Cycle) -> Result<Cycle, DomainError>;
     async fn list_cycles(
         &self,
         workspace_id: Uuid,

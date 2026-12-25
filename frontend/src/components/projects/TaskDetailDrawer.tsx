@@ -15,7 +15,7 @@ import {
 import { Badge, Button, Input } from "@etherealui/react"
 import { apiRequest } from "@/lib/api"
 import { MarkdownPreview } from "@/lib/markdown"
-import type { Label, TaskDetailView, TaskPriority, TaskStatus } from "@/lib/types"
+import type { Cycle, IssueType, Label, TaskDetailView, TaskPriority, TaskStatus } from "@/lib/types"
 
 interface TaskDetailDrawerProps {
   taskId: string | null
@@ -44,6 +44,7 @@ export function TaskDetailDrawer({ taskId, projectId, onClose }: TaskDetailDrawe
   const [description, setDescription] = useState("")
   const [assigneeName, setAssigneeName] = useState("")
   const [dueDate, setDueDate] = useState("")
+  const [storyPoints, setStoryPoints] = useState("")
   const [descTab, setDescTab] = useState<"edit" | "preview">("edit")
   const [newSubtask, setNewSubtask] = useState("")
   const [newComment, setNewComment] = useState("")
@@ -62,12 +63,23 @@ export function TaskDetailDrawer({ taskId, projectId, onClose }: TaskDetailDrawe
     enabled: Boolean(taskId),
   })
 
+  const { data: cycles } = useQuery({
+    queryKey: ["project-cycles", projectId],
+    queryFn: () => apiRequest<Cycle[]>(`/projects/${projectId}/cycles`),
+    enabled: Boolean(taskId && projectId),
+  })
+
   useEffect(() => {
     if (detail?.task) {
       setTitle(detail.task.title)
       setDescription(detail.task.description_md)
       setAssigneeName(detail.task.assignee_name || "")
       setDueDate(detail.task.due_date ? detail.task.due_date.slice(0, 10) : "")
+      setStoryPoints(
+        detail.task.story_points !== null && detail.task.story_points !== undefined
+          ? String(detail.task.story_points)
+          : "",
+      )
     }
   }, [detail])
 
@@ -182,11 +194,13 @@ export function TaskDetailDrawer({ taskId, projectId, onClose }: TaskDetailDrawe
 
   const handleSaveDetails = (e: FormEvent) => {
     e.preventDefault()
+    const parsedPoints = storyPoints.trim() === "" ? null : Number(storyPoints)
     updateTaskMutation.mutate({
       title,
       description_md: description,
       assignee_name: assigneeName || undefined,
       due_date: dueDate ? `${dueDate}T17:00:00Z` : undefined,
+      story_points: Number.isNaN(parsedPoints) ? null : parsedPoints,
     })
   }
 
@@ -268,8 +282,45 @@ export function TaskDetailDrawer({ taskId, projectId, onClose }: TaskDetailDrawe
                 />
               </div>
 
-                {/* Status, Priority, Assignee, Due Date */}
+                {/* Issue Type, Story Points, Status, Priority, Sprint, Assignee, Due Date */}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                      Issue Type
+                    </label>
+                    <select
+                      value={detail.task.issue_type}
+                      onChange={(e) =>
+                        updateTaskMutation.mutate({ issue_type: e.target.value as IssueType })
+                      }
+                      aria-label="Issue type"
+                      className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+                    >
+                      <option value="epic">Epic</option>
+                      <option value="story">Story</option>
+                      <option value="task">Task</option>
+                      <option value="bug">Bug</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="task-points"
+                      className="mb-1 block text-xs font-medium text-muted-foreground"
+                    >
+                      Story Points
+                    </label>
+                    <Input
+                      id="task-points"
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={storyPoints}
+                      onChange={(e) => setStoryPoints(e.target.value)}
+                      placeholder="e.g. 3, 5, 8"
+                    />
+                  </div>
+
                   <div>
                     <label className="mb-1 block text-xs font-medium text-muted-foreground">
                       Status
@@ -305,6 +356,29 @@ export function TaskDetailDrawer({ taskId, projectId, onClose }: TaskDetailDrawe
                       {PRIORITY_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
                           {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                      Sprint
+                    </label>
+                    <select
+                      value={detail.task.cycle_id || ""}
+                      onChange={(e) =>
+                        updateTaskMutation.mutate({
+                          cycle_id: e.target.value ? e.target.value : null,
+                        })
+                      }
+                      aria-label="Assigned sprint"
+                      className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+                    >
+                      <option value="">Backlog (No Sprint)</option>
+                      {cycles?.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({c.status})
                         </option>
                       ))}
                     </select>

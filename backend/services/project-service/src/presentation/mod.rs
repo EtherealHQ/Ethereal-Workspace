@@ -26,6 +26,10 @@ pub fn api_router(use_cases: ProjectUseCases) -> Router {
             get(handlers::list_cycles).post(handlers::create_cycle),
         )
         .route(
+            "/projects/{project_id}/cycles/{cycle_id}",
+            patch(handlers::update_cycle),
+        )
+        .route(
             "/labels",
             get(handlers::list_labels).post(handlers::create_label),
         )

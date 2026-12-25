@@ -1,4 +1,4 @@
-use crate::domain::{CycleStatus, ProjectStatus, TaskPriority, TaskStatus};
+use crate::domain::{CycleStatus, IssueType, ProjectStatus, TaskPriority, TaskStatus};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::Deserialize;
 use uuid::Uuid;
@@ -32,6 +32,14 @@ pub struct CreateCycleInput {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+pub struct UpdateCycleInput {
+    pub name: Option<String>,
+    pub start_date: Option<NaiveDate>,
+    pub end_date: Option<NaiveDate>,
+    pub status: Option<CycleStatus>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub struct CreateLabelInput {
     pub name: String,
     pub color: Option<String>,
@@ -43,6 +51,8 @@ pub struct CreateTaskInput {
     pub cycle_id: Option<Uuid>,
     pub title: String,
     pub description_md: Option<String>,
+    pub issue_type: Option<IssueType>,
+    pub story_points: Option<i32>,
     pub status: Option<TaskStatus>,
     pub priority: Option<TaskPriority>,
     pub assignee_id: Option<Uuid>,
@@ -55,9 +65,11 @@ pub struct CreateTaskInput {
 pub struct UpdateTaskInput {
     pub title: Option<String>,
     pub description_md: Option<String>,
+    pub issue_type: Option<IssueType>,
+    pub story_points: Option<Option<i32>>,
     pub status: Option<TaskStatus>,
     pub priority: Option<TaskPriority>,
-    pub cycle_id: Option<Uuid>,
+    pub cycle_id: Option<Option<Uuid>>,
     pub assignee_id: Option<Uuid>,
     pub assignee_name: Option<String>,
     pub label_ids: Option<Vec<Uuid>>,
