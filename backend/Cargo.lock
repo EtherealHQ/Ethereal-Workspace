@@ -874,6 +874,7 @@ dependencies = [
  "shared-kernel",
  "sqlx",
  "tokio",
+ "tower",
  "tower-http",
  "tracing",
  "uuid",

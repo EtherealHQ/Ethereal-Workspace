@@ -1,0 +1,43 @@
+use crate::domain::entities::{MemberView, Membership, User, Workspace};
+use async_trait::async_trait;
+use shared_kernel::{DomainError, WorkspaceRole};
+use uuid::Uuid;
+
+#[async_trait]
+pub trait IdentityRepository: Send + Sync {
+    // Users
+    async fn create_user(&self, user: User) -> Result<User, DomainError>;
+    async fn find_user_by_email(&self, email: &str) -> Result<Option<User>, DomainError>;
+    async fn find_user_by_id(&self, id: Uuid) -> Result<Option<User>, DomainError>;
+
+    // Workspaces
+    async fn create_workspace(&self, workspace: Workspace) -> Result<Workspace, DomainError>;
+    async fn find_workspace_by_id(&self, id: Uuid) -> Result<Option<Workspace>, DomainError>;
+    async fn find_workspace_by_slug(&self, slug: &str) -> Result<Option<Workspace>, DomainError>;
+    async fn list_workspaces_for_user(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<(Workspace, WorkspaceRole)>, DomainError>;
+
+    // Memberships
+    async fn create_membership(&self, membership: Membership) -> Result<Membership, DomainError>;
+    async fn find_membership(
+        &self,
+        workspace_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<Membership>, DomainError>;
+    async fn list_members(&self, workspace_id: Uuid) -> Result<Vec<MemberView>, DomainError>;
+    async fn update_member_role(
+        &self,
+        workspace_id: Uuid,
+        user_id: Uuid,
+        role: WorkspaceRole,
+    ) -> Result<Membership, DomainError>;
+    async fn delete_membership(&self, workspace_id: Uuid, user_id: Uuid)
+        -> Result<(), DomainError>;
+}
+
+pub trait PasswordHasher: Send + Sync {
+    fn hash_password(&self, plain: &str) -> Result<String, DomainError>;
+    fn verify_password(&self, plain: &str, hash: &str) -> Result<bool, DomainError>;
+}

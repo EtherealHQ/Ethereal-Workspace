@@ -1,2 +1,5 @@
-//! Domain layer for identity-service (User, Workspace, Membership entities & repository traits).
-//! Zero framework or database imports allowed.
+pub mod entities;
+pub mod repositories;
+
+pub use entities::{MemberView, Membership, User, Workspace};
+pub use repositories::{IdentityRepository, PasswordHasher};
