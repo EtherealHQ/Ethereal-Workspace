@@ -2,7 +2,9 @@ import { useEffect, useState, type FormEvent } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   CheckSquare,
+  Maximize2,
   MessageSquare,
+  Minimize2,
   Plus,
   Send,
   Square,
@@ -46,6 +48,7 @@ export function TaskDetailDrawer({ taskId, projectId, onClose }: TaskDetailDrawe
   const [newSubtask, setNewSubtask] = useState("")
   const [newComment, setNewComment] = useState("")
   const [newLabelName, setNewLabelName] = useState("")
+  const [expanded, setExpanded] = useState(false)
 
   const { data: detail, isLoading } = useQuery({
     queryKey: ["task-detail", taskId],
@@ -197,64 +200,73 @@ export function TaskDetailDrawer({ taskId, projectId, onClose }: TaskDetailDrawe
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-background/70 backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Task details"
-      onClick={onClose}
+    <aside
+      aria-label="Issue details inspector"
+      style={{ viewTransitionName: "active-issue-panel" }}
+      className={`fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-border bg-card text-card-foreground shadow-2xl transition-all duration-200 lg:sticky lg:top-16 lg:z-10 lg:h-[calc(100vh-5.5rem)] lg:shrink-0 lg:rounded-2xl lg:border lg:shadow-lg ${
+        expanded ? "max-w-3xl lg:w-[680px]" : "max-w-lg lg:w-[440px]"
+      }`}
     >
-      <div
-        className="flex h-full w-full max-w-xl flex-col border-l border-border bg-card text-card-foreground shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
-          <div className="flex items-center gap-2">
-            <Badge variant="outline">{detail?.task.identifier || "Loading..."}</Badge>
-            {updateTaskMutation.isPending && (
-              <span className="text-xs text-muted-foreground">Saving...</span>
-            )}
-          </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => deleteTaskMutation.mutate()}
-              aria-label="Delete task"
-              title="Delete task"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive"
-            >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close task drawer"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
+      {/* Header */}
+      <div className="flex items-center justify-between border-b border-border px-4 py-3">
+        <div className="flex items-center gap-2">
+          <Badge variant="outline">{detail?.task.identifier || "Loading..."}</Badge>
+          {updateTaskMutation.isPending && (
+            <span className="text-xs text-muted-foreground">Saving...</span>
+          )}
         </div>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setExpanded((e) => !e)}
+            aria-label={expanded ? "Compact side peek" : "Expand side peek"}
+            title={expanded ? "Compact side peek" : "Expand side peek"}
+            className="hidden h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground lg:inline-flex"
+          >
+            {expanded ? (
+              <Minimize2 className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Maximize2 className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => deleteTaskMutation.mutate()}
+            aria-label="Delete task"
+            title="Delete task"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive"
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close issue inspector"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
 
-        {/* Body */}
-        <div className="flex-1 space-y-6 overflow-y-auto p-5">
-          {isLoading || !detail ? (
-            <p className="text-sm text-muted-foreground">Loading task details...</p>
-          ) : (
-            <>
-              <form onSubmit={handleSaveDetails} className="space-y-4">
-                <div>
-                  <label htmlFor="task-title" className="sr-only">
-                    Task title
-                  </label>
-                  <Input
-                    id="task-title"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    className="text-base font-semibold"
-                  />
-                </div>
+      {/* Body */}
+      <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
+        {isLoading || !detail ? (
+          <p className="text-sm text-muted-foreground">Loading issue details...</p>
+        ) : (
+          <>
+            <form onSubmit={handleSaveDetails} className="space-y-4">
+              <div style={{ viewTransitionName: "active-issue-title" }}>
+                <label htmlFor="task-title" className="sr-only">
+                  Task title
+                </label>
+                <Input
+                  id="task-title"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="text-base font-semibold"
+                />
+              </div>
 
                 {/* Status, Priority, Assignee, Due Date */}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -551,10 +563,9 @@ export function TaskDetailDrawer({ taskId, projectId, onClose }: TaskDetailDrawe
                   </Button>
                 </form>
               </section>
-            </>
-          )}
-        </div>
+          </>
+        )}
       </div>
-    </div>
+    </aside>
   )
 }

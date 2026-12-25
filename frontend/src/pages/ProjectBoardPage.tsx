@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react"
+import { flushSync } from "react-dom"
 import { Link, useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
@@ -81,6 +82,19 @@ function getInitials(name?: string | null): string {
     .toUpperCase()
 }
 
+function runViewTransition(update: () => void) {
+  const doc = document as Document & {
+    startViewTransition?: (cb: () => void) => void
+  }
+  if (typeof doc.startViewTransition === "function") {
+    doc.startViewTransition(() => {
+      flushSync(update)
+    })
+  } else {
+    update()
+  }
+}
+
 export function ProjectBoardPage() {
   const { projectId } = useParams<{ projectId: string }>()
   const { user } = useAuth()
@@ -88,6 +102,15 @@ export function ProjectBoardPage() {
 
   const [viewMode, setViewMode] = useState<"kanban" | "table">("kanban")
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+  const [morphingCardId, setMorphingCardId] = useState<string | null>(null)
+
+  const selectTaskWithTransition = (taskId: string | null) => {
+    if (taskId === selectedTaskId) return
+    setMorphingCardId(taskId || selectedTaskId)
+    runViewTransition(() => {
+      setSelectedTaskId(taskId)
+    })
+  }
   const [search, setSearch] = useState("")
   const [quickFilter, setQuickFilter] = useState<"all" | "mine" | "high">("all")
   const [labelFilter, setLabelFilter] = useState<string>("all")
@@ -356,7 +379,9 @@ export function ProjectBoardPage() {
         </select>
       </div>
 
-      {/* Kanban Board OR Table */}
+      {/* Split Board + Non-Blocking Side-Peek Inspector */}
+      <div className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
       {tasksLoading ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:grid-cols-5">
           {[1, 2, 3, 4, 5].map((i) => (
@@ -461,7 +486,10 @@ export function ProjectBoardPage() {
                       Drag issue here
                     </div>
                   ) : (
-                    colTasks.map((task) => (
+                    colTasks.map((task) => {
+                      const isSelected = selectedTaskId === task.id
+                      const useSharedTag = !selectedTaskId && morphingCardId === task.id
+                      return (
                       <article
                         key={task.id}
                         draggable
@@ -470,11 +498,20 @@ export function ProjectBoardPage() {
                           setDraggedTaskId(null)
                           setDragOverColumn(null)
                         }}
-                        className="group rounded-xl border border-border bg-card p-3 text-card-foreground shadow-xs transition-colors hover:border-ring"
+                        style={
+                          useSharedTag
+                            ? { viewTransitionName: "active-issue-panel" }
+                            : undefined
+                        }
+                        className={`group rounded-xl border bg-card p-3 text-card-foreground shadow-xs transition-all ${
+                          isSelected
+                            ? "border-primary ring-2 ring-primary/30"
+                            : "border-border hover:border-ring"
+                        }`}
                       >
                         <button
                           type="button"
-                          onClick={() => setSelectedTaskId(task.id)}
+                          onClick={() => selectTaskWithTransition(task.id)}
                           className="w-full text-left focus-visible:outline-2 focus-visible:outline-ring"
                         >
                           <div className="flex items-center justify-between gap-2">
@@ -531,7 +568,8 @@ export function ProjectBoardPage() {
                           </div>
                         </button>
                       </article>
-                    ))
+                      )
+                    })
                   )}
                 </div>
               </section>
@@ -565,7 +603,7 @@ export function ProjectBoardPage() {
                     <td className="px-4 py-2.5 font-medium">
                       <button
                         type="button"
-                        onClick={() => setSelectedTaskId(task.id)}
+                        onClick={() => selectTaskWithTransition(task.id)}
                         className="text-left hover:text-primary"
                       >
                         {task.title}
@@ -591,11 +629,14 @@ export function ProjectBoardPage() {
         </div>
       )}
 
-      <TaskDetailDrawer
-        taskId={selectedTaskId}
-        projectId={projectId}
-        onClose={() => setSelectedTaskId(null)}
-      />
+        </div>
+
+        <TaskDetailDrawer
+          taskId={selectedTaskId}
+          projectId={projectId}
+          onClose={() => selectTaskWithTransition(null)}
+        />
+      </div>
     </div>
   )
 }
