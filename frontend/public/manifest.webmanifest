@@ -1,0 +1,17 @@
+{
+  "name": "Ethereal Workspace",
+  "short_name": "Ethereal",
+  "description": "All-in-One Team Workspace, Linear-style Kanban Boards, and Notion-style Team Docs",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
