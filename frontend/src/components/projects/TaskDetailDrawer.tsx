@@ -13,9 +13,18 @@ import {
   X,
 } from "lucide-react"
 import { Badge, Button, Input } from "@etherealui/react"
+import { useAuth } from "@/context/AuthContext"
 import { apiRequest } from "@/lib/api"
 import { MarkdownPreview } from "@/lib/markdown"
-import type { Cycle, IssueType, Label, TaskDetailView, TaskPriority, TaskStatus } from "@/lib/types"
+import type {
+  Cycle,
+  IssueType,
+  Label,
+  MemberView,
+  TaskDetailView,
+  TaskPriority,
+  TaskStatus,
+} from "@/lib/types"
 
 interface TaskDetailDrawerProps {
   taskId: string | null
@@ -39,6 +48,7 @@ const PRIORITY_OPTIONS: Array<{ value: TaskPriority; label: string }> = [
 ]
 
 export function TaskDetailDrawer({ taskId, projectId, onClose }: TaskDetailDrawerProps) {
+  const { activeWorkspace } = useAuth()
   const queryClient = useQueryClient()
   const [title, setTitle] = useState("")
   const [description, setDescription] = useState("")
@@ -67,6 +77,12 @@ export function TaskDetailDrawer({ taskId, projectId, onClose }: TaskDetailDrawe
     queryKey: ["project-cycles", projectId],
     queryFn: () => apiRequest<Cycle[]>(`/projects/${projectId}/cycles`),
     enabled: Boolean(taskId && projectId),
+  })
+
+  const { data: members } = useQuery({
+    queryKey: ["workspace-members", activeWorkspace?.id],
+    queryFn: () => apiRequest<MemberView[]>(`/workspaces/${activeWorkspace?.id}/members`),
+    enabled: Boolean(taskId && activeWorkspace?.id),
   })
 
   useEffect(() => {
@@ -389,14 +405,33 @@ export function TaskDetailDrawer({ taskId, projectId, onClose }: TaskDetailDrawe
                       htmlFor="task-assignee"
                       className="mb-1 block text-xs font-medium text-muted-foreground"
                     >
-                      Assignee
+                      Assignee (Team Member)
                     </label>
-                    <Input
+                    <select
                       id="task-assignee"
                       value={assigneeName}
-                      onChange={(e) => setAssigneeName(e.target.value)}
-                      placeholder="Unassigned"
-                    />
+                      onChange={(e) => {
+                        const val = e.target.value
+                        setAssigneeName(val)
+                        const matched = members?.find((m) => m.full_name === val)
+                        updateTaskMutation.mutate({
+                          assignee_id: matched?.user_id,
+                          assignee_name: val || undefined,
+                        })
+                      }}
+                      className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+                    >
+                      <option value="">Unassigned</option>
+                      {members?.map((m) => (
+                        <option key={m.user_id} value={m.full_name}>
+                          {m.full_name} ({m.role.replace("_", " ")})
+                        </option>
+                      ))}
+                      {assigneeName &&
+                        !members?.some((m) => m.full_name === assigneeName) && (
+                          <option value={assigneeName}>{assigneeName}</option>
+                        )}
+                    </select>
                   </div>
 
                   <div>

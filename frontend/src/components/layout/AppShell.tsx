@@ -32,6 +32,7 @@ import { apiRequest } from "@/lib/api"
 import { getSavedDarkMode, setDarkModePreference } from "@/lib/theme"
 import type { DocTreeNode, DocumentItem, Project } from "@/lib/types"
 import { ThemePickerPopover } from "@/components/theme/ThemePickerPopover"
+import { NotificationBellPopover } from "@/components/notifications/NotificationBellPopover"
 import { GlobalCommandPalette } from "@/components/command/GlobalCommandPalette"
 
 const NAV_ITEMS = [
@@ -635,6 +636,8 @@ export function AppShell() {
             >
               <Keyboard className="h-4 w-4" aria-hidden="true" />
             </button>
+
+            <NotificationBellPopover />
 
             <ThemePickerPopover />
 

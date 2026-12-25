@@ -106,7 +106,7 @@ pub fn resolve_route(subpath: &str) -> Option<RouteResolution> {
         });
     }
 
-    // Protected Project / Kanban / Dashboard routes
+    // Protected Project / Kanban / Dashboard / Notifications routes
     if normalized == "/dashboard"
         || normalized == "/projects"
         || normalized.starts_with("/projects/")
@@ -114,6 +114,8 @@ pub fn resolve_route(subpath: &str) -> Option<RouteResolution> {
         || normalized.starts_with("/labels/")
         || normalized == "/tasks"
         || normalized.starts_with("/tasks/")
+        || normalized == "/notifications"
+        || normalized.starts_with("/notifications/")
     {
         return Some(RouteResolution {
             upstream: UpstreamService::Projects,

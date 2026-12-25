@@ -126,7 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       method: "POST",
     })
     applyAuth(res)
-    await seedSandboxWorkspace(res.user.id, res.user.full_name)
+    await seedSandboxWorkspace(res.active_workspace.id, res.user.id, res.user.full_name)
   }, [applyAuth])
 
   const switchWorkspace = useCallback(
