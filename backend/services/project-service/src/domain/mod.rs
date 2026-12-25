@@ -1,2 +1,8 @@
-//! Domain layer for project-service (Project, Cycle, Task, Subtask, Comment, Label entities & repository traits).
-//! Zero framework or database imports allowed.
+pub mod entities;
+pub mod repositories;
+
+pub use entities::{
+    ActivityItem, Comment, Cycle, CycleStatus, DashboardKpis, DashboardSummary, Label, Project,
+    ProjectStatus, Subtask, Task, TaskDetailView, TaskFilter, TaskPriority, TaskStatus,
+};
+pub use repositories::ProjectRepository;

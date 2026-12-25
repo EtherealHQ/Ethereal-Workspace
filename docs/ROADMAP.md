@@ -30,10 +30,10 @@ This roadmap tracks every **Phase**, **Microphase**, **Git Branch**, **Release T
 ---
 
 ## Phase 3 — Projects, Cycles & Linear-Style Kanban Engine *(Release: `release/v0.3.0` -> Tag `v0.3.0`)*
-- [ ] **3.1** (`feat/projects-core`): `project-service` Projects, Cycles/Sprints, and Workspace Labels CRUD.
-- [ ] **3.2** (`feat/projects-kanban-tasks`): Tasks CRUD, Kanban Columns (`backlog`, `todo`, `in_progress`, `in_review`, `done`), drag-and-drop position reordering, priority (`urgent/high/medium/low`), due dates, assignee.
-- [ ] **3.3** (`feat/projects-subtasks-comments`): Subtasks/Checklists, Markdown Comments, multi-facet filtering (assignee, priority, label, status, search), and Activity Feed logging.
-- [ ] **3.4** (`feat/projects-dashboard-kpi`): Workspace Overview KPI aggregation endpoint (Active Projects, Tasks In Progress, Completed This Week, My Assigned Tasks, Upcoming Deadlines, Recent Activity).
+- [x] **3.1** (`feat/projects-core`): `project-service` Projects, Cycles/Sprints, and Workspace Labels CRUD.
+- [x] **3.2** (`feat/projects-kanban-tasks`): Tasks CRUD, Kanban Columns (`backlog`, `todo`, `in_progress`, `in_review`, `done`), drag-and-drop position reordering, priority (`urgent/high/medium/low`), due dates, assignee.
+- [x] **3.3** (`feat/projects-subtasks-comments`): Subtasks/Checklists, Markdown Comments, multi-facet filtering (assignee, priority, label, status, search), and Activity Feed logging.
+- [x] **3.4** (`feat/projects-dashboard-kpi`): Workspace Overview KPI aggregation endpoint (Active Projects, Tasks In Progress, Completed This Week, My Assigned Tasks, Upcoming Deadlines, Recent Activity).
 - **DoD:** Full `project-service` Postgres + In-Memory repos and unit tests green.
 
 ---

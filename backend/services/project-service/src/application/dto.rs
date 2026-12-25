@@ -1,0 +1,86 @@
+use crate::domain::{CycleStatus, ProjectStatus, TaskPriority, TaskStatus};
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::Deserialize;
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateProjectInput {
+    pub key: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub icon: Option<String>,
+    pub color: Option<String>,
+    pub lead_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UpdateProjectInput {
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub status: Option<ProjectStatus>,
+    pub icon: Option<String>,
+    pub color: Option<String>,
+    pub lead_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateCycleInput {
+    pub name: String,
+    pub start_date: NaiveDate,
+    pub end_date: NaiveDate,
+    pub status: Option<CycleStatus>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateLabelInput {
+    pub name: String,
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateTaskInput {
+    pub project_id: Uuid,
+    pub cycle_id: Option<Uuid>,
+    pub title: String,
+    pub description_md: Option<String>,
+    pub status: Option<TaskStatus>,
+    pub priority: Option<TaskPriority>,
+    pub assignee_id: Option<Uuid>,
+    pub assignee_name: Option<String>,
+    pub label_ids: Option<Vec<Uuid>>,
+    pub due_date: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UpdateTaskInput {
+    pub title: Option<String>,
+    pub description_md: Option<String>,
+    pub status: Option<TaskStatus>,
+    pub priority: Option<TaskPriority>,
+    pub cycle_id: Option<Uuid>,
+    pub assignee_id: Option<Uuid>,
+    pub assignee_name: Option<String>,
+    pub label_ids: Option<Vec<Uuid>>,
+    pub due_date: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct MoveTaskInput {
+    pub status: TaskStatus,
+    pub position: i32,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateSubtaskInput {
+    pub title: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ToggleSubtaskInput {
+    pub is_completed: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateCommentInput {
+    pub body_md: String,
+}
