@@ -434,7 +434,7 @@ export function ProjectBoardPage() {
                   e.preventDefault()
                   handleDropOnColumn(col.id)
                 }}
-                className={`flex min-h-[28rem] w-72 shrink-0 flex-col rounded-2xl border p-2.5 transition-colors ${
+                className={`flex min-h-[28rem] min-w-[260px] flex-1 flex-col rounded-2xl border p-2.5 transition-colors ${
                   isOver
                     ? "border-primary bg-muted/70"
                     : "border-border bg-muted/25 text-card-foreground"

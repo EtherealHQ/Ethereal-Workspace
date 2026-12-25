@@ -125,36 +125,175 @@ export function DashboardPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
-            variant="primary"
+            variant={quickModal === "task" ? "primary" : "outline"}
             size="sm"
-            className="min-h-10 gap-1.5"
-            onClick={() => setQuickModal("task")}
+            className="min-h-9 gap-1.5"
+            onClick={() => setQuickModal((m) => (m === "task" ? null : "task"))}
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>New Task</span>
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant={quickModal === "doc" ? "primary" : "outline"}
             size="sm"
-            className="min-h-10 gap-1.5"
-            onClick={() => setQuickModal("doc")}
+            className="min-h-9 gap-1.5"
+            onClick={() => setQuickModal((m) => (m === "doc" ? null : "doc"))}
           >
             <BookOpen className="h-4 w-4" aria-hidden="true" />
             <span>New Doc</span>
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant={quickModal === "project" ? "primary" : "outline"}
             size="sm"
-            className="min-h-10 gap-1.5"
-            onClick={() => setQuickModal("project")}
+            className="min-h-9 gap-1.5"
+            onClick={() => setQuickModal((m) => (m === "project" ? null : "project"))}
           >
             <FolderKanban className="h-4 w-4" aria-hidden="true" />
             <span>New Project</span>
           </Button>
         </div>
       </div>
+
+      {/* Non-Blocking Inline Quick-Create Composer (Zero Dimmed Backdrop) */}
+      {quickModal && (
+        <section
+          aria-label="Quick create"
+          className="rounded-2xl border border-primary/40 bg-card p-5 text-card-foreground shadow-sm"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold">
+              {quickModal === "project"
+                ? "Create New Project"
+                : quickModal === "task"
+                  ? "Create New Issue"
+                  : "Create New Wiki Page"}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setQuickModal(null)}
+              aria-label="Close composer"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <form onSubmit={handleModalSubmit} className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-4">
+            {quickModal === "project" && (
+              <>
+                <Input
+                  autoFocus
+                  required
+                  value={projName}
+                  onChange={(e) => setProjName(e.target.value)}
+                  placeholder="Project name (e.g. Mobile App)"
+                  aria-label="Project name"
+                  className="md:col-span-2"
+                />
+                <Input
+                  required
+                  minLength={2}
+                  maxLength={8}
+                  value={projKey}
+                  onChange={(e) => setProjKey(e.target.value.toUpperCase())}
+                  placeholder="Key (e.g. MOB)"
+                  aria-label="Project key"
+                />
+              </>
+            )}
+
+            {quickModal === "task" && (
+              <>
+                {!projects || projects.length === 0 ? (
+                  <p className="text-xs text-muted-foreground md:col-span-3">
+                    Create a project first before adding tasks.
+                  </p>
+                ) : (
+                  <>
+                    <select
+                      value={taskProjectId || projects[0]?.id || ""}
+                      onChange={(e) => setTaskProjectId(e.target.value)}
+                      aria-label="Target project"
+                      className="h-10 rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+                    >
+                      {projects.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.key}: {p.name}
+                        </option>
+                      ))}
+                    </select>
+                    <Input
+                      autoFocus
+                      required
+                      value={taskTitle}
+                      onChange={(e) => setTaskTitle(e.target.value)}
+                      placeholder="Issue summary..."
+                      aria-label="Task title"
+                    />
+                    <select
+                      value={taskPriority}
+                      onChange={(e) => setTaskPriority(e.target.value as TaskPriority)}
+                      aria-label="Task priority"
+                      className="h-10 rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+                    >
+                      <option value="urgent">Urgent</option>
+                      <option value="high">High</option>
+                      <option value="medium">Medium</option>
+                      <option value="low">Low</option>
+                    </select>
+                  </>
+                )}
+              </>
+            )}
+
+            {quickModal === "doc" && (
+              <>
+                <Input
+                  autoFocus
+                  required
+                  value={docTitle}
+                  onChange={(e) => setDocTitle(e.target.value)}
+                  placeholder="Page title (e.g. Q1 Product Spec)"
+                  aria-label="Document title"
+                  className="md:col-span-2"
+                />
+                <select
+                  value={docTemplate}
+                  onChange={(e) => setDocTemplate(e.target.value)}
+                  aria-label="Document template"
+                  className="h-10 rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+                >
+                  <option value="">Blank page</option>
+                  <option value="prd">Product Requirements Doc (PRD)</option>
+                  <option value="meeting-notes">Weekly Sync / Meeting Notes</option>
+                  <option value="rfc">Technical RFC</option>
+                  <option value="sprint-retro">Sprint Retrospective</option>
+                </select>
+              </>
+            )}
+
+            <div className="flex items-center justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setQuickModal(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={
+                  (quickModal === "task" && (!projects || projects.length === 0)) ||
+                  createProject.isPending ||
+                  createTask.isPending ||
+                  createDoc.isPending
+                }
+              >
+                Create
+              </Button>
+            </div>
+          </form>
+        </section>
+      )}
 
       {isLoading ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -303,150 +442,6 @@ export function DashboardPage() {
             </section>
           </div>
         </>
-      )}
-
-      {/* Quick Action Modal */}
-      {quickModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-background/75 px-4 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setQuickModal(null)}
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold">
-                {quickModal === "project"
-                  ? "Create New Project"
-                  : quickModal === "task"
-                    ? "Create New Task"
-                    : "Create New Team Doc"}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setQuickModal(null)}
-                aria-label="Close dialog"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            <form onSubmit={handleModalSubmit} className="mt-4 space-y-4">
-              {quickModal === "project" && (
-                <>
-                  <Input
-                    autoFocus
-                    required
-                    value={projName}
-                    onChange={(e) => setProjName(e.target.value)}
-                    placeholder="Project name (e.g. Mobile App)"
-                    aria-label="Project name"
-                  />
-                  <Input
-                    required
-                    minLength={2}
-                    maxLength={8}
-                    value={projKey}
-                    onChange={(e) => setProjKey(e.target.value.toUpperCase())}
-                    placeholder="Key (e.g. MOB)"
-                    aria-label="Project key"
-                  />
-                </>
-              )}
-
-              {quickModal === "task" && (
-                <>
-                  {!projects || projects.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">
-                      Create a project first before adding tasks.
-                    </p>
-                  ) : (
-                    <>
-                      <select
-                        value={taskProjectId || projects[0]?.id || ""}
-                        onChange={(e) => setTaskProjectId(e.target.value)}
-                        aria-label="Target project"
-                        className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground"
-                      >
-                        {projects.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.key}: {p.name}
-                          </option>
-                        ))}
-                      </select>
-                      <Input
-                        autoFocus
-                        required
-                        value={taskTitle}
-                        onChange={(e) => setTaskTitle(e.target.value)}
-                        placeholder="Task title..."
-                        aria-label="Task title"
-                      />
-                      <select
-                        value={taskPriority}
-                        onChange={(e) => setTaskPriority(e.target.value as TaskPriority)}
-                        aria-label="Task priority"
-                        className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground"
-                      >
-                        <option value="urgent">Urgent</option>
-                        <option value="high">High</option>
-                        <option value="medium">Medium</option>
-                        <option value="low">Low</option>
-                      </select>
-                    </>
-                  )}
-                </>
-              )}
-
-              {quickModal === "doc" && (
-                <>
-                  <Input
-                    autoFocus
-                    required
-                    value={docTitle}
-                    onChange={(e) => setDocTitle(e.target.value)}
-                    placeholder="Document title (e.g. Q1 Product Spec)"
-                    aria-label="Document title"
-                  />
-                  <select
-                    value={docTemplate}
-                    onChange={(e) => setDocTemplate(e.target.value)}
-                    aria-label="Document template"
-                    className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground"
-                  >
-                    <option value="">Blank page</option>
-                    <option value="prd">Product Requirements Doc (PRD)</option>
-                    <option value="meeting-notes">Weekly Sync / Meeting Notes</option>
-                    <option value="rfc">Technical RFC</option>
-                    <option value="sprint-retro">Sprint Retrospective</option>
-                  </select>
-                </>
-              )}
-
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setQuickModal(null)}>
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  disabled={
-                    (quickModal === "task" && (!projects || projects.length === 0)) ||
-                    createProject.isPending ||
-                    createTask.isPending ||
-                    createDoc.isPending
-                  }
-                >
-                  Create
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
       )}
     </div>
   )
