@@ -5,9 +5,12 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-25
+
 ### Added
-- Engineering governance (`docs/RULES.md`) and 10-Phase Production Roadmap (`docs/ROADMAP.md`) including Notion-style Wiki MVP and Dual-Target Vercel + VM architecture.
-- Rust Cargo workspace, `shared-kernel` crate (JWT, RBAC, DomainError, ApiResponse, DomainEvent, Tracing).
+- Engineering governance (`docs/RULES.md`), 10-Phase Production Roadmap (`docs/ROADMAP.md`) with Notion-style Wiki MVP & Dual-Target Vercel + VM architecture, and GitHub PR template.
+- Rust Cargo workspace, `shared-kernel` crate (JWT, RBAC, `DomainError`, `ApiResponse`, `DomainEvent`, Tracing, and Supabase Transaction Pooler `DbConfig`/`create_pg_pool`).
 - Schema-per-service PostgreSQL/Supabase migrations (`identity.*`, `projects.*`, `docs.*`).
-- Clean Architecture skeletons for `api-gateway`, `identity-service`, `project-service`, and `docs-service`.
+- Clean Architecture skeletons with Dual-Target `lib.rs` router factories for `api-gateway`, `identity-service`, `project-service`, and `docs-service`.
+- Unified `vercel-adapter` crate + root `vercel.json` proving zero-duplication Full Vercel Serverless + VM/Docker portability.
 - Local development `docker-compose.dev.yml`, `Makefile`, and `.env.example`.

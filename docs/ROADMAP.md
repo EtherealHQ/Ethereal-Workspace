@@ -14,8 +14,8 @@ This roadmap tracks every **Phase**, **Microphase**, **Git Branch**, **Release T
 
 ## Phase 1 — Workspace, Supabase & Dual-Target Skeleton *(Release: `release/v0.1.0` -> Tag `v0.1.0`)*
 - [x] **1.1** (`feat/workspace-foundation`): Monorepo scaffold, Rust Cargo workspace, `shared-kernel`, SQL migrations (`identity.*`, `projects.*`, `docs.*`), Docker Compose.
-- [ ] **1.2** (`feat/dual-target-lib-refactor`): Refactor all 4 microservices to expose `lib.rs` (`build_router`) + thin `main.rs`, plus shared Supabase `PgPool` builder with `statement_cache_capacity(0)` (Transaction Pooler `6543`) & `DIRECT_URL` (`5432`) migration support.
-- [ ] **1.3** (`feat/vercel-serverless-adapter`): Add Vercel Dual-Target adapter (`vercel.json` + Rust serverless entrypoint wrapping the exact same Axum routers) alongside VM Dockerfiles.
+- [x] **1.2** (`feat/dual-target-lib-refactor`): Refactor all 4 microservices to expose `lib.rs` (`build_router`) + thin `main.rs`, plus shared Supabase `PgPool` builder with `statement_cache_capacity(0)` (Transaction Pooler `6543`) & `DIRECT_URL` (`5432`) migration support.
+- [x] **1.3** (`feat/vercel-serverless-adapter`): Add Vercel Dual-Target adapter (`vercel.json` + Rust serverless entrypoint wrapping the exact same Axum routers) alongside VM Dockerfiles.
 - **DoD:** `cargo clippy -- -D warnings` & `cargo test` green; both VM binary build and Vercel adapter structure verified.
 
 ---
