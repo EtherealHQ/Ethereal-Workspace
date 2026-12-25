@@ -1,1 +1,8 @@
-//! Application layer for project-service (Project, Kanban, Task, Subtask, Comment & Dashboard use cases).
+pub mod dto;
+pub mod service;
+
+pub use dto::{
+    CreateCommentInput, CreateCycleInput, CreateLabelInput, CreateProjectInput, CreateSubtaskInput,
+    CreateTaskInput, MoveTaskInput, ToggleSubtaskInput, UpdateProjectInput, UpdateTaskInput,
+};
+pub use service::ProjectUseCases;

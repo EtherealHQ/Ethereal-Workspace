@@ -1,0 +1,411 @@
+use crate::domain::{
+    ActivityItem, Comment, Cycle, Label, Project, ProjectRepository, Subtask, Task, TaskFilter,
+};
+use async_trait::async_trait;
+use shared_kernel::DomainError;
+use std::{collections::HashMap, sync::RwLock};
+use uuid::Uuid;
+
+#[derive(Default)]
+struct Store {
+    projects: HashMap<Uuid, Project>,
+    cycles: HashMap<Uuid, Cycle>,
+    labels: HashMap<Uuid, Label>,
+    tasks: HashMap<Uuid, Task>,
+    task_counters: HashMap<Uuid, usize>,
+    subtasks: HashMap<Uuid, Subtask>,
+    comments: Vec<Comment>,
+    activities: Vec<ActivityItem>,
+}
+
+#[derive(Default)]
+pub struct InMemoryProjectRepository {
+    store: RwLock<Store>,
+}
+
+impl InMemoryProjectRepository {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+#[async_trait]
+impl ProjectRepository for InMemoryProjectRepository {
+    async fn create_project(&self, project: Project) -> Result<Project, DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        if g.projects
+            .values()
+            .any(|p| p.workspace_id == project.workspace_id && p.key == project.key)
+        {
+            return Err(DomainError::Conflict(format!(
+                "Project key '{}' already exists in workspace",
+                project.key
+            )));
+        }
+        g.projects.insert(project.id, project.clone());
+        Ok(project)
+    }
+
+    async fn find_project(
+        &self,
+        workspace_id: Uuid,
+        project_id: Uuid,
+    ) -> Result<Option<Project>, DomainError> {
+        let g = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        Ok(g.projects
+            .get(&project_id)
+            .filter(|p| p.workspace_id == workspace_id)
+            .cloned())
+    }
+
+    async fn list_projects(&self, workspace_id: Uuid) -> Result<Vec<Project>, DomainError> {
+        let g = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        let mut list: Vec<Project> = g
+            .projects
+            .values()
+            .filter(|p| p.workspace_id == workspace_id)
+            .cloned()
+            .collect();
+        list.sort_by_key(|p| p.created_at);
+        Ok(list)
+    }
+
+    async fn update_project(&self, project: Project) -> Result<Project, DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        if !g.projects.contains_key(&project.id) {
+            return Err(DomainError::NotFound("Project not found".into()));
+        }
+        g.projects.insert(project.id, project.clone());
+        Ok(project)
+    }
+
+    async fn delete_project(
+        &self,
+        workspace_id: Uuid,
+        project_id: Uuid,
+    ) -> Result<(), DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        let exists = g
+            .projects
+            .get(&project_id)
+            .map(|p| p.workspace_id == workspace_id)
+            .unwrap_or(false);
+        if !exists {
+            return Err(DomainError::NotFound("Project not found".into()));
+        }
+        g.projects.remove(&project_id);
+        g.tasks.retain(|_, t| t.project_id != project_id);
+        g.cycles.retain(|_, c| c.project_id != project_id);
+        Ok(())
+    }
+
+    async fn create_cycle(&self, cycle: Cycle) -> Result<Cycle, DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        g.cycles.insert(cycle.id, cycle.clone());
+        Ok(cycle)
+    }
+
+    async fn list_cycles(
+        &self,
+        workspace_id: Uuid,
+        project_id: Uuid,
+    ) -> Result<Vec<Cycle>, DomainError> {
+        let g = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        let mut list: Vec<Cycle> = g
+            .cycles
+            .values()
+            .filter(|c| c.workspace_id == workspace_id && c.project_id == project_id)
+            .cloned()
+            .collect();
+        list.sort_by_key(|c| c.start_date);
+        Ok(list)
+    }
+
+    async fn create_label(&self, label: Label) -> Result<Label, DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        if g.labels.values().any(|l| {
+            l.workspace_id == label.workspace_id && l.name.eq_ignore_ascii_case(&label.name)
+        }) {
+            return Err(DomainError::Conflict(format!(
+                "Label '{}' already exists",
+                label.name
+            )));
+        }
+        g.labels.insert(label.id, label.clone());
+        Ok(label)
+    }
+
+    async fn list_labels(&self, workspace_id: Uuid) -> Result<Vec<Label>, DomainError> {
+        let g = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        let mut list: Vec<Label> = g
+            .labels
+            .values()
+            .filter(|l| l.workspace_id == workspace_id)
+            .cloned()
+            .collect();
+        list.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(list)
+    }
+
+    async fn next_task_number(
+        &self,
+        _workspace_id: Uuid,
+        project_id: Uuid,
+    ) -> Result<usize, DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        let entry = g.task_counters.entry(project_id).or_insert(0);
+        *entry += 1;
+        Ok(*entry)
+    }
+
+    async fn create_task(&self, task: Task) -> Result<Task, DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        g.tasks.insert(task.id, task.clone());
+        Ok(task)
+    }
+
+    async fn find_task(
+        &self,
+        workspace_id: Uuid,
+        task_id: Uuid,
+    ) -> Result<Option<Task>, DomainError> {
+        let g = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        Ok(g.tasks
+            .get(&task_id)
+            .filter(|t| t.workspace_id == workspace_id)
+            .cloned())
+    }
+
+    async fn list_tasks(
+        &self,
+        workspace_id: Uuid,
+        filter: &TaskFilter,
+    ) -> Result<Vec<Task>, DomainError> {
+        let g = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        let query_lower = filter.q.as_ref().map(|q| q.trim().to_ascii_lowercase());
+
+        let mut list: Vec<Task> = g
+            .tasks
+            .values()
+            .filter(|t| t.workspace_id == workspace_id)
+            .filter(|t| {
+                filter
+                    .project_id
+                    .map(|id| t.project_id == id)
+                    .unwrap_or(true)
+            })
+            .filter(|t| filter.status.map(|s| t.status == s).unwrap_or(true))
+            .filter(|t| filter.priority.map(|p| t.priority == p).unwrap_or(true))
+            .filter(|t| {
+                filter
+                    .assignee_id
+                    .map(|a| t.assignee_id == Some(a))
+                    .unwrap_or(true)
+            })
+            .filter(|t| {
+                filter
+                    .label_id
+                    .map(|l| t.label_ids.contains(&l))
+                    .unwrap_or(true)
+            })
+            .filter(|t| {
+                if let Some(ref q) = query_lower {
+                    if q.is_empty() {
+                        return true;
+                    }
+                    t.title.to_ascii_lowercase().contains(q)
+                        || t.identifier.to_ascii_lowercase().contains(q)
+                        || t.description_md.to_ascii_lowercase().contains(q)
+                } else {
+                    true
+                }
+            })
+            .cloned()
+            .collect();
+        list.sort_by_key(|t| (t.position, t.created_at));
+        Ok(list)
+    }
+
+    async fn update_task(&self, task: Task) -> Result<Task, DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        if !g.tasks.contains_key(&task.id) {
+            return Err(DomainError::NotFound("Task not found".into()));
+        }
+        g.tasks.insert(task.id, task.clone());
+        Ok(task)
+    }
+
+    async fn delete_task(&self, workspace_id: Uuid, task_id: Uuid) -> Result<(), DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        let exists = g
+            .tasks
+            .get(&task_id)
+            .map(|t| t.workspace_id == workspace_id)
+            .unwrap_or(false);
+        if !exists {
+            return Err(DomainError::NotFound("Task not found".into()));
+        }
+        g.tasks.remove(&task_id);
+        g.subtasks.retain(|_, s| s.task_id != task_id);
+        g.comments.retain(|c| c.task_id != task_id);
+        Ok(())
+    }
+
+    async fn create_subtask(&self, subtask: Subtask) -> Result<Subtask, DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        g.subtasks.insert(subtask.id, subtask.clone());
+        Ok(subtask)
+    }
+
+    async fn list_subtasks(&self, task_id: Uuid) -> Result<Vec<Subtask>, DomainError> {
+        let g = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        let mut list: Vec<Subtask> = g
+            .subtasks
+            .values()
+            .filter(|s| s.task_id == task_id)
+            .cloned()
+            .collect();
+        list.sort_by_key(|s| (s.position, s.created_at));
+        Ok(list)
+    }
+
+    async fn toggle_subtask(
+        &self,
+        task_id: Uuid,
+        subtask_id: Uuid,
+        is_completed: bool,
+    ) -> Result<Subtask, DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        let sub = g
+            .subtasks
+            .get_mut(&subtask_id)
+            .filter(|s| s.task_id == task_id)
+            .ok_or_else(|| DomainError::NotFound("Subtask not found".into()))?;
+        sub.is_completed = is_completed;
+        Ok(sub.clone())
+    }
+
+    async fn delete_subtask(&self, task_id: Uuid, subtask_id: Uuid) -> Result<(), DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        let matches = g
+            .subtasks
+            .get(&subtask_id)
+            .map(|s| s.task_id == task_id)
+            .unwrap_or(false);
+        if !matches {
+            return Err(DomainError::NotFound("Subtask not found".into()));
+        }
+        g.subtasks.remove(&subtask_id);
+        Ok(())
+    }
+
+    async fn create_comment(&self, comment: Comment) -> Result<Comment, DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        g.comments.push(comment.clone());
+        Ok(comment)
+    }
+
+    async fn list_comments(&self, task_id: Uuid) -> Result<Vec<Comment>, DomainError> {
+        let g = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        let mut list: Vec<Comment> = g
+            .comments
+            .iter()
+            .filter(|c| c.task_id == task_id)
+            .cloned()
+            .collect();
+        list.sort_by_key(|c| c.created_at);
+        Ok(list)
+    }
+
+    async fn record_activity(&self, item: ActivityItem) -> Result<(), DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        g.activities.push(item);
+        Ok(())
+    }
+
+    async fn list_recent_activity(
+        &self,
+        workspace_id: Uuid,
+        limit: usize,
+    ) -> Result<Vec<ActivityItem>, DomainError> {
+        let g = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        let mut list: Vec<ActivityItem> = g
+            .activities
+            .iter()
+            .filter(|a| a.workspace_id == workspace_id)
+            .cloned()
+            .collect();
+        list.sort_by_key(|a| std::cmp::Reverse(a.created_at));
+        list.truncate(limit);
+        Ok(list)
+    }
+}
