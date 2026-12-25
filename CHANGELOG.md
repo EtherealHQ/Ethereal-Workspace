@@ -5,6 +5,20 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-26
+
+### Added
+- **Email Notification Engine (`shared-kernel/src/email.rs`, `project-service`, `identity-service`)**:
+  - `EmailService` with real **Resend API** delivery when `RESEND_API_KEY` is configured and automatic Sandbox Outbox recording for instant in-app inspection.
+  - Automatic email notifications triggered on member invitations, issue assignment, issue comments, and sprint status transitions (`Start Sprint` / `Complete Sprint`).
+  - `GET /api/v1/notifications` and `POST /api/v1/notifications/send` endpoints routed through `api-gateway` and `vercel-adapter`.
+  - Top-bar **Notification Bell Popover** (`NotificationBellPopover.tsx`) with unread indicator, live Outbox feed, and an inline "Send Email" composer (zero backdrop/blur).
+- **Jira-Grade Granular RBAC & Team Member Assignee Picker**:
+  - Upgraded `WorkspaceRole` to 6 Jira-style roles: `owner`, `admin`, `project_manager`, `developer`, `qa`, and `viewer` (preserving `member` and `guest` aliases for backward compatibility), plus append-only migration `20260101000002_jira_roles.sql`.
+  - Enforced sprint management permissions (`can_manage_sprints()`) in `project-service`.
+  - Upgraded `SettingsPage.tsx` with a 6-role Invite & Role Assigner dropdown plus visual RBAC Permission Matrix cards.
+  - Upgraded `TaskDetailDrawer.tsx` Assignee control to a real Workspace Member dropdown (`GET /workspaces/:id/members`) showing teammate names and roles, and pre-seeded Sandbox Mode with 3 demo teammates (`Alya Pratama` PM, `Raka Wijaya` Dev, `Nadia Kusuma` QA).
+
 ## [1.2.0] - 2026-12-26
 
 ### Added
