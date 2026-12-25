@@ -1,4 +1,22 @@
-export type WorkspaceRole = "owner" | "admin" | "member" | "guest"
+export type WorkspaceRole =
+  | "owner"
+  | "admin"
+  | "project_manager"
+  | "developer"
+  | "qa"
+  | "viewer"
+
+export interface SentEmailRecord {
+  id: string
+  workspace_id: string
+  to: string
+  subject: string
+  body_text: string
+  event_type: string
+  provider: string
+  status: string
+  sent_at: string
+}
 
 export interface UserDto {
   id: string

@@ -9,7 +9,9 @@ use crate::domain::{
     TaskPriority, TaskStatus,
 };
 use chrono::{Duration, Utc};
-use shared_kernel::{DomainError, JwtService, RequestContext};
+use shared_kernel::{
+    DomainError, EmailMessage, EmailService, JwtService, RequestContext, SentEmailRecord,
+};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -17,11 +19,48 @@ use uuid::Uuid;
 pub struct ProjectUseCases {
     repo: Arc<dyn ProjectRepository>,
     jwt: JwtService,
+    email: EmailService,
 }
 
 impl ProjectUseCases {
     pub fn new(repo: Arc<dyn ProjectRepository>, jwt: JwtService) -> Self {
-        Self { repo, jwt }
+        Self {
+            repo,
+            jwt,
+            email: EmailService::from_env(),
+        }
+    }
+
+    pub fn list_notifications(&self, ctx: &RequestContext) -> Vec<SentEmailRecord> {
+        self.email.list_for_workspace(ctx.workspace_id, 40)
+    }
+
+    pub async fn send_notification_email(
+        &self,
+        ctx: &RequestContext,
+        to: String,
+        subject: String,
+        body_text: String,
+    ) -> Result<SentEmailRecord, DomainError> {
+        Self::require_write(ctx)?;
+        if !to.contains('@') {
+            return Err(DomainError::Validation(
+                "Valid recipient email is required".into(),
+            ));
+        }
+        if subject.trim().is_empty() {
+            return Err(DomainError::Validation("Email subject is required".into()));
+        }
+        Ok(self
+            .email
+            .send(EmailMessage {
+                workspace_id: ctx.workspace_id,
+                to: to.trim().to_string(),
+                subject: subject.trim().to_string(),
+                body_text,
+                event_type: "manual_notification".into(),
+            })
+            .await)
     }
 
     pub fn jwt_service(&self) -> &JwtService {
@@ -179,6 +218,11 @@ impl ProjectUseCases {
         input: CreateCycleInput,
     ) -> Result<Cycle, DomainError> {
         Self::require_write(ctx)?;
+        if !ctx.role.can_manage_sprints() {
+            return Err(DomainError::Forbidden(
+                "Only Owner, Admin, or Project Manager can manage sprints".into(),
+            ));
+        }
         self.get_project(ctx, project_id).await?;
         if input.name.trim().is_empty() {
             return Err(DomainError::Validation("Cycle name is required".into()));
@@ -211,6 +255,11 @@ impl ProjectUseCases {
         input: UpdateCycleInput,
     ) -> Result<Cycle, DomainError> {
         Self::require_write(ctx)?;
+        if !ctx.role.can_manage_sprints() {
+            return Err(DomainError::Forbidden(
+                "Only Owner, Admin, or Project Manager can manage sprints".into(),
+            ));
+        }
         self.get_project(ctx, project_id).await?;
         let mut cycle = self
             .repo
@@ -243,6 +292,26 @@ impl ProjectUseCases {
         }
 
         let updated = self.repo.update_cycle(cycle).await?;
+
+        if prev_status != updated.status {
+            let _ = self
+                .email
+                .send(EmailMessage {
+                    workspace_id: ctx.workspace_id,
+                    to: Self::actor_display(ctx),
+                    subject: format!("Sprint '{}' is now {}", updated.name, updated.status),
+                    body_text: format!(
+                        "{} updated sprint '{}' ({} to {}) to status '{}'.",
+                        Self::actor_display(ctx),
+                        updated.name,
+                        updated.start_date,
+                        updated.end_date,
+                        updated.status
+                    ),
+                    event_type: "sprint_status_changed".into(),
+                })
+                .await;
+        }
 
         // Jira Sprint Completion: roll unfinished issues back to Backlog (cycle_id = None)
         if prev_status != CycleStatus::Completed && updated.status == CycleStatus::Completed {
@@ -403,6 +472,29 @@ impl ProjectUseCases {
                 created_at: now,
             })
             .await;
+
+        if let Some(ref assignee) = task.assignee_name {
+            let _ = self
+                .email
+                .send(EmailMessage {
+                    workspace_id: ctx.workspace_id,
+                    to: format!(
+                        "{}@workspace.local",
+                        assignee.to_ascii_lowercase().replace(' ', ".")
+                    ),
+                    subject: format!("[{}] Assigned to you: {}", task.identifier, task.title),
+                    body_text: format!(
+                        "{} assigned issue {} ({}) to {} with priority {}.",
+                        Self::actor_display(ctx),
+                        task.identifier,
+                        task.title,
+                        assignee,
+                        task.priority
+                    ),
+                    event_type: "issue_assigned".into(),
+                })
+                .await;
+        }
 
         Ok(task)
     }
@@ -634,8 +726,32 @@ impl ProjectUseCases {
                 action: format!("commented on {}", task.identifier),
                 target_type: "task".into(),
                 target_id: task.id,
-                target_title: task.title,
+                target_title: task.title.clone(),
                 created_at: now,
+            })
+            .await;
+
+        let _ = self
+            .email
+            .send(EmailMessage {
+                workspace_id: ctx.workspace_id,
+                to: task
+                    .assignee_name
+                    .as_deref()
+                    .map(|n| {
+                        format!(
+                            "{}@workspace.local",
+                            n.to_ascii_lowercase().replace(' ', ".")
+                        )
+                    })
+                    .unwrap_or_else(|| Self::actor_display(ctx)),
+                subject: format!("[{}] New comment on {}", task.identifier, task.title),
+                body_text: format!(
+                    "{} commented:\n\n{}",
+                    Self::actor_display(ctx),
+                    comment.body_md
+                ),
+                event_type: "issue_commented".into(),
             })
             .await;
 

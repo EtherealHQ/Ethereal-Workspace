@@ -21,7 +21,7 @@ export function SettingsPage() {
   const [newWsName, setNewWsName] = useState("")
   const [inviteEmail, setInviteEmail] = useState("")
   const [inviteName, setInviteName] = useState("")
-  const [inviteRole, setInviteRole] = useState<WorkspaceRole>("member")
+  const [inviteRole, setInviteRole] = useState<WorkspaceRole>("developer")
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null)
   const [isDark, setIsDark] = useState<boolean>(() => getSavedDarkMode())
   const [activeTheme, setActiveTheme] = useState<string>(() => getSavedColorTheme())
@@ -316,9 +316,11 @@ export function SettingsPage() {
               aria-label="Member role"
               className="h-10 rounded-xl border border-border bg-card px-3 text-sm text-card-foreground focus-visible:outline-2 focus-visible:outline-ring"
             >
-              <option value="admin">Admin</option>
-              <option value="member">Member</option>
-              <option value="guest">Guest (Read-only)</option>
+              <option value="admin">Admin (Full Manage)</option>
+              <option value="project_manager">Project Manager / Scrum Master</option>
+              <option value="developer">Developer / Engineer</option>
+              <option value="qa">QA / Tester</option>
+              <option value="viewer">Viewer (Read-only)</option>
             </select>
             <Button
               type="submit"
@@ -370,8 +372,10 @@ export function SettingsPage() {
                         >
                           <option value="owner">Owner</option>
                           <option value="admin">Admin</option>
-                          <option value="member">Member</option>
-                          <option value="guest">Guest</option>
+                          <option value="project_manager">Project Manager</option>
+                          <option value="developer">Developer</option>
+                          <option value="qa">QA / Tester</option>
+                          <option value="viewer">Viewer</option>
                         </select>
                       ) : (
                         <Badge variant="outline">{m.role}</Badge>
@@ -394,6 +398,23 @@ export function SettingsPage() {
               </tbody>
             </table>
           )}
+        </div>
+
+        {/* Jira Role Permission Matrix */}
+        <div className="mt-6 grid grid-cols-1 gap-2.5 border-t border-border pt-5 sm:grid-cols-2 lg:grid-cols-3">
+          {[
+            { role: "Owner", desc: "Full workspace, billing, and role ownership control." },
+            { role: "Admin", desc: "Invite/remove members, assign roles, manage all projects & sprints." },
+            { role: "Project Manager", desc: "Start & complete Sprints, manage roadmaps, assign issues." },
+            { role: "Developer", desc: "Create/edit issues, drag Kanban cards, write & edit Team Docs." },
+            { role: "QA / Tester", desc: "File bugs, verify In Review issues, toggle checklists & comment." },
+            { role: "Viewer", desc: "Read-only access across boards, roadmaps, and documentation." },
+          ].map((r) => (
+            <div key={r.role} className="rounded-xl border border-border bg-background p-3">
+              <p className="text-xs font-semibold text-foreground">{r.role}</p>
+              <p className="mt-1 text-[11px] text-muted-foreground">{r.desc}</p>
+            </div>
+          ))}
         </div>
       </section>
     </div>

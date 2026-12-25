@@ -6,8 +6,24 @@ import type { Cycle, DocumentItem, Label, Project, Task } from "@/lib/types"
  * active sprint, Kanban issues (with subtasks, labels, comments), and
  * nested Notion-style documentation so first-time users can explore immediately.
  */
-export async function seedSandboxWorkspace(userId: string, userName: string): Promise<void> {
+export async function seedSandboxWorkspace(
+  workspaceId: string,
+  userId: string,
+  userName: string,
+): Promise<void> {
   try {
+    // 0. Seed Startup Team Members with Jira Roles (for Role Assigner & Assignee Picker)
+    const demoTeam = [
+      { email: "alya@ethereal.local", full_name: "Alya Pratama", role: "project_manager" },
+      { email: "raka@ethereal.local", full_name: "Raka Wijaya", role: "developer" },
+      { email: "nadia@ethereal.local", full_name: "Nadia Kusuma", role: "qa" },
+    ]
+    for (const member of demoTeam) {
+      await apiRequest(`/workspaces/${workspaceId}/members`, {
+        method: "POST",
+        body: JSON.stringify(member),
+      })
+    }
     // 1. Workspace Labels
     const labelSpecs = [
       { name: "backend", color: "#6366f1" },

@@ -7,7 +7,9 @@ use crate::domain::{
     repositories::{IdentityRepository, PasswordHasher},
 };
 use chrono::Utc;
-use shared_kernel::{DomainError, JwtService, RequestContext, WorkspaceRole};
+use shared_kernel::{
+    DomainError, EmailMessage, EmailService, JwtService, RequestContext, WorkspaceRole,
+};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -406,6 +408,20 @@ impl IdentityUseCases {
                 created_at: now,
             })
             .await?;
+
+        let email_svc = EmailService::from_env();
+        let _ = email_svc
+            .send(EmailMessage {
+                workspace_id,
+                to: target_user.email.clone(),
+                subject: format!("You've been invited to Ethereal Workspace as {}", input.role),
+                body_text: format!(
+                    "Hi {},\n\n{} invited you to join their workspace with role '{}'.\nSign in to start collaborating on Sprints, Kanban boards, and Team Docs.",
+                    target_user.full_name, ctx.email, input.role
+                ),
+                event_type: "member_invited".into(),
+            })
+            .await;
 
         Ok(MemberView {
             membership_id: membership.id,

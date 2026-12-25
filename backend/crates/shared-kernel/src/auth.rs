@@ -14,12 +14,16 @@ pub const HEADER_SANDBOX_MODE: &str = "x-sandbox-mode";
 pub const HEADER_REQUEST_ID: &str = "x-request-id";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum WorkspaceRole {
     Owner,
     Admin,
-    Member,
-    Guest,
+    ProjectManager,
+    #[serde(alias = "member")]
+    Developer,
+    Qa,
+    #[serde(alias = "guest")]
+    Viewer,
 }
 
 impl WorkspaceRole {
@@ -27,8 +31,19 @@ impl WorkspaceRole {
         matches!(self, Self::Owner | Self::Admin)
     }
 
+    pub fn can_manage_sprints(self) -> bool {
+        matches!(self, Self::Owner | Self::Admin | Self::ProjectManager)
+    }
+
+    pub fn can_assign_issues(self) -> bool {
+        matches!(
+            self,
+            Self::Owner | Self::Admin | Self::ProjectManager | Self::Developer | Self::Qa
+        )
+    }
+
     pub fn can_write_content(self) -> bool {
-        matches!(self, Self::Owner | Self::Admin | Self::Member)
+        !matches!(self, Self::Viewer)
     }
 }
 
@@ -37,8 +52,10 @@ impl fmt::Display for WorkspaceRole {
         match self {
             Self::Owner => write!(f, "owner"),
             Self::Admin => write!(f, "admin"),
-            Self::Member => write!(f, "member"),
-            Self::Guest => write!(f, "guest"),
+            Self::ProjectManager => write!(f, "project_manager"),
+            Self::Developer => write!(f, "developer"),
+            Self::Qa => write!(f, "qa"),
+            Self::Viewer => write!(f, "viewer"),
         }
     }
 }
@@ -50,8 +67,10 @@ impl FromStr for WorkspaceRole {
         match s.to_ascii_lowercase().as_str() {
             "owner" => Ok(Self::Owner),
             "admin" => Ok(Self::Admin),
-            "member" => Ok(Self::Member),
-            "guest" => Ok(Self::Guest),
+            "project_manager" | "pm" | "scrum_master" => Ok(Self::ProjectManager),
+            "developer" | "member" | "engineer" => Ok(Self::Developer),
+            "qa" | "tester" => Ok(Self::Qa),
+            "viewer" | "guest" => Ok(Self::Viewer),
             other => Err(DomainError::Validation(format!(
                 "Invalid workspace role: {other}"
             ))),
@@ -196,8 +215,10 @@ mod tests {
     fn role_permissions_work() {
         assert!(WorkspaceRole::Owner.can_manage_members());
         assert!(WorkspaceRole::Admin.can_manage_members());
-        assert!(!WorkspaceRole::Member.can_manage_members());
-        assert!(WorkspaceRole::Member.can_write_content());
-        assert!(!WorkspaceRole::Guest.can_write_content());
+        assert!(WorkspaceRole::ProjectManager.can_manage_sprints());
+        assert!(!WorkspaceRole::Developer.can_manage_members());
+        assert!(WorkspaceRole::Developer.can_write_content());
+        assert!(WorkspaceRole::Qa.can_write_content());
+        assert!(!WorkspaceRole::Viewer.can_write_content());
     }
 }

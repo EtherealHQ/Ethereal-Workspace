@@ -13,9 +13,38 @@ use axum::{
     response::IntoResponse,
     Json,
 };
+use serde::Deserialize;
 use serde_json::json;
-use shared_kernel::{ApiResponse, DomainError, HealthResponse};
+use shared_kernel::{ApiResponse, DomainError, HealthResponse, SentEmailRecord};
 use uuid::Uuid;
+
+#[derive(Debug, Deserialize)]
+pub struct SendNotificationInput {
+    pub to: String,
+    pub subject: String,
+    pub body_text: String,
+}
+
+pub async fn list_notifications(
+    State(uc): State<ProjectUseCases>,
+    AuthContext(ctx): AuthContext,
+) -> Json<ApiResponse<Vec<SentEmailRecord>>> {
+    let list = uc.list_notifications(&ctx);
+    Json(ApiResponse::ok(list).with_request_id(ctx.request_id))
+}
+
+pub async fn send_notification(
+    State(uc): State<ProjectUseCases>,
+    AuthContext(ctx): AuthContext,
+    Json(input): Json<SendNotificationInput>,
+) -> Result<impl IntoResponse, DomainError> {
+    let rec = uc
+        .send_notification_email(&ctx, input.to, input.subject, input.body_text)
+        .await?;
+    Ok(ApiResponse::ok(rec)
+        .with_request_id(ctx.request_id)
+        .into_status_response(StatusCode::CREATED))
+}
 
 pub async fn health() -> Json<ApiResponse<HealthResponse>> {
     Json(ApiResponse::ok(HealthResponse::healthy("project-service")))
