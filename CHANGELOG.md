@@ -5,6 +5,14 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-26
+
+### Added
+- Optimistic UI mutations with automatic rollback for Kanban drag-and-drop (`ProjectBoardPage`) and subtask toggles (`TaskDetailDrawer`).
+- Multi-device live sync via TanStack Query focus/reconnect revalidation + Online/Offline sync indicator in `AppShell`.
+- Progressive Web App support (`manifest.webmanifest`, vector app icon, `theme-color`) for mobile/tablet installation.
+- Power-user keyboard shortcuts (`G+D`, `G+P`, `G+W`, `G+S`, `Ctrl/Cmd+K`, `?` shortcuts guide modal).
+
 ## [0.7.0] - 2026-12-26
 
 ### Added
