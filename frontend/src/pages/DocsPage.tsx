@@ -51,7 +51,7 @@ export function DocsPage() {
   const [editorMode, setEditorMode] = useState<"blocks" | "markdown">("blocks")
   const [saveState, setSaveState] = useState<"saved" | "dirty" | "saving" | "conflict">("saved")
   const [coverMenuOpen, setCoverMenuOpen] = useState(false)
-  const [fullWidth, setFullWidth] = useState(true)
+  const [fullWidth, setFullWidth] = useState(false)
   const versionRef = useRef<number>(1)
 
   const { data: tree } = useQuery({
