@@ -46,9 +46,9 @@ pub struct UpdateMemberRoleInput {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct ChangePasswordInput {
-    pub current_password: String,
+    pub current_password: Option<String>,
+    pub otp_code: Option<String>,
     pub new_password: String,
-    pub otp_code: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]

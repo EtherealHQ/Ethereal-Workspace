@@ -39,7 +39,11 @@ interface AuthContextValue {
   startSandbox: () => Promise<void>
   switchWorkspace: (workspaceId: string) => Promise<void>
   createWorkspace: (name: string, icon?: string) => Promise<WorkspaceSummaryDto>
-  changePassword: (currentPassword: string, newPassword: string, otpCode: string) => Promise<void>
+  changePassword: (payload: {
+    newPassword: string
+    currentPassword?: string
+    otpCode?: string
+  }) => Promise<void>
   logout: () => void
 }
 
@@ -193,13 +197,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   )
 
   const changePassword = useCallback(
-    async (currentPassword: string, newPassword: string, otpCode: string) => {
+    async (payload: { newPassword: string; currentPassword?: string; otpCode?: string }) => {
       const updatedUser = await apiRequest<UserDto>("/auth/change-password", {
         method: "POST",
         body: JSON.stringify({
-          current_password: currentPassword,
-          new_password: newPassword,
-          otp_code: otpCode,
+          current_password: payload.currentPassword || undefined,
+          otp_code: payload.otpCode || undefined,
+          new_password: payload.newPassword,
         }),
       })
       setSession((prev) => {
