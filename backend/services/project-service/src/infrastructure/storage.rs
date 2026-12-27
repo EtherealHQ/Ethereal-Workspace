@@ -157,7 +157,7 @@ impl SupabaseStorageClient {
     ) -> Result<Option<String>, DomainError> {
         let (Some(base), Some(key)) = (&self.base_url, &self.service_role_key) else {
             return Err(DomainError::Validation(
-                "Supabase Storage CDN is not configured yet. Set SUPABASE_SERVICE_ROLE_KEY in Vercel environment variables.".into(),
+                "Cloud file storage is not connected yet. Please contact your workspace administrator.".into(),
             ));
         };
 
