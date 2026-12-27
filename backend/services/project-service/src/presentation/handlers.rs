@@ -1,11 +1,12 @@
 use crate::application::{
     CreateCommentInput, CreateCycleInput, CreateLabelInput, CreateProjectInput,
-    CreateShortcutInput, CreateSubtaskInput, CreateTaskInput, MoveTaskInput, ProjectUseCases,
-    ToggleSubtaskInput, UpdateCycleInput, UpdateProjectInput, UpdateShortcutInput, UpdateTaskInput,
+    CreateShortcutInput, CreateSubtaskInput, CreateTaskInput, CreateVaultSecretInput,
+    MoveTaskInput, ProjectUseCases, ToggleSubtaskInput, UpdateCycleInput, UpdateProjectInput,
+    UpdateShortcutInput, UpdateTaskInput, UploadStorageAssetInput,
 };
 use crate::domain::{
-    Comment, Cycle, DashboardSummary, Label, Project, Shortcut, Subtask, Task, TaskDetailView,
-    TaskFilter,
+    Comment, Cycle, DashboardSummary, Label, Project, Shortcut, StorageAsset, Subtask, Task,
+    TaskDetailView, TaskFilter, VaultSecretView,
 };
 use crate::presentation::extractors::AuthContext;
 use axum::{
@@ -331,6 +332,110 @@ pub async fn delete_shortcut(
     Path(shortcut_id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, DomainError> {
     uc.delete_shortcut(&ctx, shortcut_id).await?;
+    Ok(Json(
+        ApiResponse::ok(json!({ "deleted": true })).with_request_id(ctx.request_id),
+    ))
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct StorageListQuery {
+    pub folder: Option<String>,
+}
+
+pub async fn storage_status(
+    State(uc): State<ProjectUseCases>,
+    AuthContext(ctx): AuthContext,
+) -> Result<Json<ApiResponse<serde_json::Value>>, DomainError> {
+    Ok(Json(
+        ApiResponse::ok(json!({
+            "configured": uc.storage_configured(),
+            "max_upload_mb": 4
+        }))
+        .with_request_id(ctx.request_id),
+    ))
+}
+
+pub async fn list_storage_assets(
+    State(uc): State<ProjectUseCases>,
+    AuthContext(ctx): AuthContext,
+    Query(query): Query<StorageListQuery>,
+) -> Result<Json<ApiResponse<Vec<StorageAsset>>>, DomainError> {
+    let list = uc
+        .list_storage_assets(&ctx, query.folder.as_deref())
+        .await?;
+    Ok(Json(ApiResponse::ok(list).with_request_id(ctx.request_id)))
+}
+
+pub async fn upload_storage_asset(
+    State(uc): State<ProjectUseCases>,
+    AuthContext(ctx): AuthContext,
+    Json(input): Json<UploadStorageAssetInput>,
+) -> Result<impl IntoResponse, DomainError> {
+    let asset = uc.upload_storage_asset(&ctx, input).await?;
+    Ok(ApiResponse::ok(asset)
+        .with_request_id(ctx.request_id)
+        .into_status_response(StatusCode::CREATED))
+}
+
+pub async fn sign_storage_asset(
+    State(uc): State<ProjectUseCases>,
+    AuthContext(ctx): AuthContext,
+    Path(asset_id): Path<Uuid>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, DomainError> {
+    let signed_url = uc.sign_storage_asset(&ctx, asset_id).await?;
+    Ok(Json(
+        ApiResponse::ok(json!({ "url": signed_url, "expires_in_secs": 60 }))
+            .with_request_id(ctx.request_id),
+    ))
+}
+
+pub async fn delete_storage_asset(
+    State(uc): State<ProjectUseCases>,
+    AuthContext(ctx): AuthContext,
+    Path(asset_id): Path<Uuid>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, DomainError> {
+    uc.delete_storage_asset(&ctx, asset_id).await?;
+    Ok(Json(
+        ApiResponse::ok(json!({ "deleted": true })).with_request_id(ctx.request_id),
+    ))
+}
+
+pub async fn list_vault_secrets(
+    State(uc): State<ProjectUseCases>,
+    AuthContext(ctx): AuthContext,
+) -> Result<Json<ApiResponse<Vec<VaultSecretView>>>, DomainError> {
+    let list = uc.list_vault_secrets(&ctx).await?;
+    Ok(Json(ApiResponse::ok(list).with_request_id(ctx.request_id)))
+}
+
+pub async fn create_vault_secret(
+    State(uc): State<ProjectUseCases>,
+    AuthContext(ctx): AuthContext,
+    Json(input): Json<CreateVaultSecretInput>,
+) -> Result<impl IntoResponse, DomainError> {
+    let secret = uc.create_vault_secret(&ctx, input).await?;
+    Ok(ApiResponse::ok(secret)
+        .with_request_id(ctx.request_id)
+        .into_status_response(StatusCode::CREATED))
+}
+
+pub async fn reveal_vault_secret(
+    State(uc): State<ProjectUseCases>,
+    AuthContext(ctx): AuthContext,
+    Path(secret_id): Path<Uuid>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, DomainError> {
+    let value = uc.reveal_vault_secret(&ctx, secret_id).await?;
+    Ok(Json(
+        ApiResponse::ok(json!({ "value": value })).with_request_id(ctx.request_id),
+    ))
+}
+
+pub async fn delete_vault_secret(
+    State(uc): State<ProjectUseCases>,
+    AuthContext(ctx): AuthContext,
+    Path(secret_id): Path<Uuid>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, DomainError> {
+    uc.delete_vault_secret(&ctx, secret_id).await?;
     Ok(Json(
         ApiResponse::ok(json!({ "deleted": true })).with_request_id(ctx.request_id),
     ))

@@ -199,6 +199,30 @@ export function MarkdownPreview({ markdown }: { markdown: string }) {
       continue
     }
 
+    // Standalone Markdown image: ![alt](url)
+    const imgMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/)
+    if (imgMatch) {
+      const alt = imgMatch[1] || "Image"
+      const src = imgMatch[2]
+      elements.push(
+        <figure key={`img-${key++}`} className="my-4 space-y-1.5">
+          <a href={src} target="_blank" rel="noopener noreferrer" className="block">
+            <img
+              src={src}
+              alt={alt}
+              loading="lazy"
+              className="max-h-[460px] w-auto max-w-full rounded-xl border border-border object-contain shadow-sm"
+            />
+          </a>
+          {imgMatch[1] && (
+            <figcaption className="text-xs text-muted-foreground">{imgMatch[1]}</figcaption>
+          )}
+        </figure>,
+      )
+      i++
+      continue
+    }
+
     // Headings
     if (line.startsWith("#### ")) {
       elements.push(

@@ -45,6 +45,10 @@ impl WorkspaceRole {
     pub fn can_write_content(self) -> bool {
         !matches!(self, Self::Viewer)
     }
+
+    pub fn can_manage_workspace(self) -> bool {
+        matches!(self, Self::Owner | Self::Admin)
+    }
 }
 
 impl fmt::Display for WorkspaceRole {

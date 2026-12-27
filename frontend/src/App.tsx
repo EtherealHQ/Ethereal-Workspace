@@ -10,6 +10,7 @@ import { ProjectsPage } from "@/pages/ProjectsPage"
 import { ProjectBoardPage } from "@/pages/ProjectBoardPage"
 import { DocsPage } from "@/pages/DocsPage"
 import { TeamPage } from "@/pages/TeamPage"
+import { StoragePage } from "@/pages/StoragePage"
 import { ProfilePage } from "@/pages/ProfilePage"
 import { SettingsPage } from "@/pages/SettingsPage"
 
@@ -98,6 +99,7 @@ export function App() {
                   <Route path="/docs" element={<DocsPage />} />
                   <Route path="/docs/:docId" element={<DocsPage />} />
                   <Route path="/team" element={<TeamPage />} />
+                  <Route path="/storage" element={<StoragePage />} />
                   <Route path="/profile" element={<ProfilePage />} />
                   <Route path="/settings" element={<SettingsPage />} />
                 </Route>

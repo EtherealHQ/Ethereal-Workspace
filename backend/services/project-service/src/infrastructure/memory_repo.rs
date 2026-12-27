@@ -1,6 +1,6 @@
 use crate::domain::{
-    ActivityItem, Comment, Cycle, Label, Project, ProjectRepository, Shortcut, Subtask, Task,
-    TaskFilter,
+    ActivityItem, Comment, Cycle, Label, Project, ProjectRepository, Shortcut, StorageAsset,
+    Subtask, Task, TaskFilter, VaultSecret,
 };
 use async_trait::async_trait;
 use shared_kernel::{DomainError, SentEmailRecord};
@@ -19,6 +19,8 @@ struct Store {
     activities: Vec<ActivityItem>,
     notifications: Vec<SentEmailRecord>,
     shortcuts: HashMap<Uuid, Shortcut>,
+    storage_assets: HashMap<Uuid, StorageAsset>,
+    vault_secrets: HashMap<Uuid, VaultSecret>,
 }
 
 #[derive(Default)]
@@ -569,6 +571,138 @@ impl ProjectRepository for InMemoryProjectRepository {
             return Err(DomainError::NotFound("Shortcut not found".into()));
         }
         g.shortcuts.remove(&shortcut_id);
+        Ok(())
+    }
+
+    async fn create_storage_asset(&self, asset: StorageAsset) -> Result<StorageAsset, DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        g.storage_assets.insert(asset.id, asset.clone());
+        Ok(asset)
+    }
+
+    async fn find_storage_asset(
+        &self,
+        workspace_id: Uuid,
+        asset_id: Uuid,
+    ) -> Result<Option<StorageAsset>, DomainError> {
+        let g = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        Ok(g.storage_assets
+            .get(&asset_id)
+            .filter(|a| a.workspace_id == workspace_id)
+            .cloned())
+    }
+
+    async fn list_storage_assets(
+        &self,
+        workspace_id: Uuid,
+        folder: Option<&str>,
+        include_private: bool,
+    ) -> Result<Vec<StorageAsset>, DomainError> {
+        let g = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        let mut list: Vec<StorageAsset> = g
+            .storage_assets
+            .values()
+            .filter(|a| {
+                a.workspace_id == workspace_id
+                    && (include_private || a.visibility != "private")
+                    && folder.map(|f| a.folder == f).unwrap_or(true)
+            })
+            .cloned()
+            .collect();
+        list.sort_by_key(|a| std::cmp::Reverse(a.created_at));
+        Ok(list)
+    }
+
+    async fn delete_storage_asset(
+        &self,
+        workspace_id: Uuid,
+        asset_id: Uuid,
+    ) -> Result<(), DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        let matches = g
+            .storage_assets
+            .get(&asset_id)
+            .map(|a| a.workspace_id == workspace_id)
+            .unwrap_or(false);
+        if !matches {
+            return Err(DomainError::NotFound("Storage asset not found".into()));
+        }
+        g.storage_assets.remove(&asset_id);
+        Ok(())
+    }
+
+    async fn create_vault_secret(&self, secret: VaultSecret) -> Result<VaultSecret, DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        g.vault_secrets.insert(secret.id, secret.clone());
+        Ok(secret)
+    }
+
+    async fn find_vault_secret(
+        &self,
+        workspace_id: Uuid,
+        secret_id: Uuid,
+    ) -> Result<Option<VaultSecret>, DomainError> {
+        let g = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        Ok(g.vault_secrets
+            .get(&secret_id)
+            .filter(|s| s.workspace_id == workspace_id)
+            .cloned())
+    }
+
+    async fn list_vault_secrets(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<Vec<VaultSecret>, DomainError> {
+        let g = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        let mut list: Vec<VaultSecret> = g
+            .vault_secrets
+            .values()
+            .filter(|s| s.workspace_id == workspace_id)
+            .cloned()
+            .collect();
+        list.sort_by_key(|s| std::cmp::Reverse(s.created_at));
+        Ok(list)
+    }
+
+    async fn delete_vault_secret(
+        &self,
+        workspace_id: Uuid,
+        secret_id: Uuid,
+    ) -> Result<(), DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        let matches = g
+            .vault_secrets
+            .get(&secret_id)
+            .map(|s| s.workspace_id == workspace_id)
+            .unwrap_or(false);
+        if !matches {
+            return Err(DomainError::NotFound("Vault secret not found".into()));
+        }
+        g.vault_secrets.remove(&secret_id);
         Ok(())
     }
 }
