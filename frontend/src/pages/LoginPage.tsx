@@ -1,10 +1,10 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react"
 import { useNavigate } from "react-router-dom"
-import { Eye, EyeOff, FlaskConical, Moon, Sparkles, Sun, Upload } from "lucide-react"
+import { ArrowLeft, Eye, EyeOff, FlaskConical, KeyRound, Moon, Send, Sparkles, Sun, Upload } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle, Button, Input } from "@etherealui/react"
 import { useAuth } from "@/context/AuthContext"
 import { useBranding } from "@/context/BrandingContext"
-import { ApiError } from "@/lib/api"
+import { apiRequest, ApiError } from "@/lib/api"
 import { getSavedDarkMode, setDarkModePreference } from "@/lib/theme"
 import { ThemePickerPopover } from "@/components/theme/ThemePickerPopover"
 import { BrandLogo } from "@/components/branding/BrandLogo"
@@ -33,12 +33,18 @@ export function LoginPage() {
   const navigate = useNavigate()
 
   const needsSetup = !branding.setup_completed
-  const [mode, setMode] = useState<"login" | "setup">(needsSetup ? "setup" : "login")
+  const [mode, setMode] = useState<"login" | "setup" | "forgot">(needsSetup ? "setup" : "login")
   const [email, setEmail] = useState("")
   const [fullName, setFullName] = useState("")
   const [workspaceName, setWorkspaceName] = useState("")
   const [password, setPassword] = useState("")
+  const [confirmPassword, setConfirmPassword] = useState("")
+  const [otpCode, setOtpCode] = useState("")
+  const [otpRequested, setOtpRequested] = useState(false)
+  const [sendingOtp, setSendingOtp] = useState(false)
+  const [otpCooldown, setOtpCooldown] = useState(0)
   const [showPassword, setShowPassword] = useState(false)
+  const [successMsg, setSuccessMsg] = useState<string | null>(null)
 
   // White-label first-run setup fields
   const [brandName, setBrandName] = useState(branding.app_name || "")
@@ -54,8 +60,47 @@ export function LoginPage() {
   useEffect(() => {
     setBrandName((prev) => (prev ? prev : branding.app_name))
     setBrandTagline((prev) => (prev ? prev : branding.tagline))
-    setMode(branding.setup_completed ? "login" : "setup")
+    setMode((prev) => (prev === "forgot" ? prev : branding.setup_completed ? "login" : "setup"))
   }, [branding.app_name, branding.tagline, branding.setup_completed])
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return
+    const timer = setInterval(() => {
+      setOtpCooldown((prev) => (prev <= 1 ? 0 : prev - 1))
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [otpCooldown])
+
+  const handleRequestForgotOtp = async () => {
+    setError(null)
+    setSuccessMsg(null)
+    if (!email.trim() || !email.includes("@")) {
+      setError("Please enter your work email address first.")
+      return
+    }
+    setSendingOtp(true)
+    try {
+      const res = await apiRequest<{
+        sent: boolean
+        delivery_provider: string
+        message: string
+      }>("/auth/otp/request", {
+        method: "POST",
+        body: JSON.stringify({ email: email.trim(), purpose: "forgot_password" }),
+      })
+      setOtpRequested(true)
+      setOtpCooldown(60)
+      setSuccessMsg(
+        res.delivery_provider === "resend"
+          ? `A 6-digit verification code has been sent to ${email.trim()}. Check your inbox.`
+          : res.message,
+      )
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to send OTP verification code.")
+    } finally {
+      setSendingOtp(false)
+    }
+  }
 
   const toggleTheme = () => {
     const next = !isDark
@@ -66,9 +111,50 @@ export function LoginPage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
+    setSuccessMsg(null)
 
     if (!email.trim() || !email.includes("@")) {
       setError("Please enter a valid work email address.")
+      return
+    }
+    if (mode === "forgot") {
+      if (!/^\d{6}$/.test(otpCode.trim())) {
+        setError("Please enter the 6-digit verification code sent to your email.")
+        return
+      }
+      if (password.length < 8) {
+        setError("New password must be at least 8 characters long.")
+        return
+      }
+      if (password !== confirmPassword) {
+        setError("Confirm password does not match your new password.")
+        return
+      }
+      setSubmitting(true)
+      try {
+        await apiRequest("/auth/otp/reset-password", {
+          method: "POST",
+          body: JSON.stringify({
+            email: email.trim(),
+            otp_code: otpCode.trim(),
+            new_password: password,
+          }),
+        })
+        setPassword("")
+        setConfirmPassword("")
+        setOtpCode("")
+        setOtpRequested(false)
+        setMode("login")
+        setSuccessMsg("Password reset successful! You can now sign in with your new password.")
+      } catch (err) {
+        if (err instanceof ApiError) {
+          setError(err.message.replace(/^(Unauthorized|Validation failed|Conflict):\s*/i, ""))
+        } else {
+          setError("Unable to reset password. Please try again.")
+        }
+      } finally {
+        setSubmitting(false)
+      }
       return
     }
     if (password.length < 8) {
@@ -186,16 +272,20 @@ export function LoginPage() {
             <h1 className="mt-4 text-xl font-semibold tracking-tight">
               {mode === "setup"
                 ? `Set up ${activeDisplayName}`
-                : `Sign in to ${branding.app_name}`}
+                : mode === "forgot"
+                  ? "Reset your password"
+                  : `Sign in to ${branding.app_name}`}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               {mode === "setup"
                 ? "Configure your brand identity, logos, and initial workspace owner."
-                : branding.tagline}
+                : mode === "forgot"
+                  ? "Verify your identity with a 6-digit email OTP code to set a new password."
+                  : branding.tagline}
             </p>
           </div>
 
-          {needsSetup && (
+          {needsSetup && mode !== "forgot" && (
             <div
               role="tablist"
               aria-label="Authentication mode"
@@ -236,10 +326,21 @@ export function LoginPage() {
             </div>
           )}
 
+          {successMsg && (
+            <Alert variant="success" onClose={() => setSuccessMsg(null)}>
+              <AlertTitle>Success</AlertTitle>
+              <AlertDescription>{successMsg}</AlertDescription>
+            </Alert>
+          )}
+
           {error && (
             <Alert variant="destructive" onClose={() => setError(null)}>
               <AlertTitle>
-                {mode === "setup" ? "Setup failed" : "Sign in failed"}
+                {mode === "setup"
+                  ? "Setup failed"
+                  : mode === "forgot"
+                    ? "Verification failed"
+                    : "Sign in failed"}
               </AlertTitle>
               <AlertDescription>{error}</AlertDescription>
             </Alert>
@@ -361,21 +462,77 @@ export function LoginPage() {
               <label htmlFor="email" className="block text-xs font-medium text-foreground">
                 Work email
               </label>
-              <Input
-                id="email"
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@company.com"
-              />
+              <div className="flex gap-2">
+                <Input
+                  id="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@company.com"
+                  className="flex-1"
+                />
+                {mode === "forgot" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleRequestForgotOtp}
+                    disabled={sendingOtp || otpCooldown > 0}
+                    className="shrink-0 gap-1.5"
+                  >
+                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {sendingOtp
+                        ? "Sending..."
+                        : otpCooldown > 0
+                          ? `${otpCooldown}s`
+                          : otpRequested
+                            ? "Resend"
+                            : "Send OTP"}
+                    </span>
+                  </Button>
+                )}
+              </div>
             </div>
 
+            {mode === "forgot" && (
+              <div className="space-y-1.5">
+                <label htmlFor="forgot-otp" className="block text-xs font-medium text-foreground">
+                  6-digit email OTP
+                </label>
+                <Input
+                  id="forgot-otp"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder="000000"
+                  className="font-mono tracking-[0.25em]"
+                />
+              </div>
+            )}
+
             <div className="space-y-1.5">
-              <label htmlFor="password" className="block text-xs font-medium text-foreground">
-                Password
-              </label>
+              <div className="flex items-center justify-between">
+                <label htmlFor="password" className="block text-xs font-medium text-foreground">
+                  {mode === "forgot" ? "New password" : "Password"}
+                </label>
+                {mode === "login" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("forgot")
+                      setError(null)
+                      setSuccessMsg(null)
+                    }}
+                    className="text-xs font-medium text-primary hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </div>
               <div className="relative">
                 <Input
                   id="password"
@@ -403,13 +560,49 @@ export function LoginPage() {
               </div>
             </div>
 
-            <Button type="submit" variant="primary" className="w-full min-h-11" disabled={submitting}>
-              {submitting
-                ? "Please wait..."
-                : mode === "setup"
-                  ? "Complete setup & launch"
-                  : "Sign in"}
+            {mode === "forgot" && (
+              <div className="space-y-1.5">
+                <label htmlFor="confirm-password" className="block text-xs font-medium text-foreground">
+                  Confirm new password
+                </label>
+                <Input
+                  id="confirm-password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter your new password"
+                />
+              </div>
+            )}
+
+            <Button type="submit" variant="primary" className="w-full min-h-11 gap-2" disabled={submitting}>
+              {mode === "forgot" && <KeyRound className="h-4 w-4" aria-hidden="true" />}
+              <span>
+                {submitting
+                  ? "Please wait..."
+                  : mode === "setup"
+                    ? "Complete setup & launch"
+                    : mode === "forgot"
+                      ? "Verify OTP & Reset Password"
+                      : "Sign in"}
+              </span>
             </Button>
+
+            {mode === "forgot" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("login")
+                  setError(null)
+                  setSuccessMsg(null)
+                }}
+                className="flex w-full items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Back to Sign in</span>
+              </button>
+            )}
 
             {mode === "login" && (
               <p className="text-center text-xs text-muted-foreground">

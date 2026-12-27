@@ -16,6 +16,11 @@ pub fn api_router(use_cases: IdentityUseCases) -> Router {
         .route("/auth/register", post(handlers::register))
         .route("/auth/login", post(handlers::login))
         .route("/auth/sandbox", post(handlers::start_sandbox))
+        .route("/auth/otp/request", post(handlers::request_email_otp))
+        .route(
+            "/auth/otp/reset-password",
+            post(handlers::reset_password_with_otp),
+        )
         .route("/auth/me", get(handlers::get_me))
         .route("/auth/change-password", post(handlers::change_password))
         .route(

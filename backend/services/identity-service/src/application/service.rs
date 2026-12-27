@@ -1,14 +1,17 @@
 use crate::application::dto::{
     AuthResponse, ChangePasswordInput, CreateCustomRoleInput, CreateWorkspaceInput,
-    InitialSetupInput, InviteMemberInput, LoginInput, MeResponse, RegisterInput,
-    SwitchWorkspaceInput, UpdateBrandingInput, UpdateCustomRoleInput, UpdateMemberRoleInput,
-    UserDto, WorkspaceSummaryDto,
+    InitialSetupInput, InviteMemberInput, LoginInput, MeResponse, OtpRequestedResponse,
+    RegisterInput, RequestOtpInput, ResetPasswordWithOtpInput, SwitchWorkspaceInput,
+    UpdateBrandingInput, UpdateCustomRoleInput, UpdateMemberRoleInput, UserDto,
+    WorkspaceSummaryDto,
 };
 use crate::domain::{
-    entities::{slugify, CustomRole, InstanceBranding, MemberView, Membership, User, Workspace},
+    entities::{
+        slugify, CustomRole, EmailOtp, InstanceBranding, MemberView, Membership, User, Workspace,
+    },
     repositories::{IdentityRepository, PasswordHasher},
 };
-use chrono::Utc;
+use chrono::{Duration, Utc};
 use shared_kernel::{
     DomainError, EmailMessage, EmailService, JwtService, RequestContext, WorkspaceRole,
 };
@@ -569,6 +572,133 @@ impl IdentityUseCases {
             .await
     }
 
+    pub async fn request_email_otp(
+        &self,
+        input: RequestOtpInput,
+    ) -> Result<OtpRequestedResponse, DomainError> {
+        let email = normalize_email(&input.email)?;
+        let purpose = input.purpose.trim();
+        if purpose != "forgot_password" && purpose != "change_password" {
+            return Err(DomainError::Validation(
+                "Invalid OTP purpose (expected forgot_password or change_password)".into(),
+            ));
+        }
+
+        let mut provider = "sandbox-outbox".to_string();
+        if let Some(user) = self.repo.find_user_by_email(&email).await? {
+            let now = Utc::now();
+            let code_num = (Uuid::new_v4().as_u128() % 1_000_000) as u32;
+            let code = format!("{code_num:06}");
+            let code_hash = self.hasher.hash_password(&code)?;
+
+            self.repo
+                .create_email_otp(EmailOtp {
+                    id: Uuid::new_v4(),
+                    user_id: user.id,
+                    email: email.clone(),
+                    purpose: purpose.to_string(),
+                    code_hash,
+                    attempts: 0,
+                    expires_at: now + Duration::minutes(10),
+                    consumed_at: None,
+                    created_at: now,
+                })
+                .await?;
+
+            let branding = self
+                .get_branding()
+                .await
+                .unwrap_or_else(|_| InstanceBranding::from_env());
+            let action_label = if purpose == "forgot_password" {
+                "reset your password"
+            } else {
+                "confirm your password change"
+            };
+            let email_svc = EmailService::from_env();
+            let sent = email_svc
+                .send(EmailMessage {
+                    workspace_id: Uuid::nil(),
+                    to: user.email.clone(),
+                    subject: format!("{} — Your verification code is {}", branding.app_name, code),
+                    body_text: format!(
+                        "Hi {},\n\nUse the following 6-digit verification code to {} on {}:\n\n    {}\n\nThis code expires in 10 minutes. If you did not request this, you can safely ignore this email.",
+                        user.full_name, action_label, branding.app_name, code
+                    ),
+                    event_type: format!("otp_{purpose}"),
+                })
+                .await;
+            provider = sent.provider;
+        }
+
+        Ok(OtpRequestedResponse {
+            sent: true,
+            expires_in_secs: 600,
+            delivery_provider: provider,
+            message: "If an account exists for that email, a 6-digit verification code has been sent (valid for 10 minutes).".into(),
+        })
+    }
+
+    async fn verify_and_consume_otp(
+        &self,
+        email: &str,
+        purpose: &str,
+        otp_code: &str,
+    ) -> Result<Uuid, DomainError> {
+        let code = otp_code.trim();
+        if code.len() != 6 || !code.chars().all(|c| c.is_ascii_digit()) {
+            return Err(DomainError::Validation(
+                "Please enter the 6-digit verification code from your email".into(),
+            ));
+        }
+
+        let otp = self
+            .repo
+            .find_latest_active_otp(email, purpose)
+            .await?
+            .ok_or_else(|| {
+                DomainError::Unauthorized(
+                    "Verification code expired or not found. Please request a new OTP.".into(),
+                )
+            })?;
+
+        if otp.attempts >= 5 {
+            return Err(DomainError::Unauthorized(
+                "Too many invalid OTP attempts. Please request a new verification code.".into(),
+            ));
+        }
+
+        if !self.hasher.verify_password(code, &otp.code_hash)? {
+            let _ = self.repo.increment_otp_attempts(otp.id).await;
+            return Err(DomainError::Unauthorized(
+                "Invalid 6-digit verification code. Please check your email and try again.".into(),
+            ));
+        }
+
+        self.repo.consume_otp(otp.id).await?;
+        Ok(otp.user_id)
+    }
+
+    pub async fn reset_password_with_otp(
+        &self,
+        input: ResetPasswordWithOtpInput,
+    ) -> Result<UserDto, DomainError> {
+        let email = normalize_email(&input.email)?;
+        if input.new_password.len() < 8 {
+            return Err(DomainError::Validation(
+                "New password must be at least 8 characters".into(),
+            ));
+        }
+        let user_id = self
+            .verify_and_consume_otp(&email, "forgot_password", &input.otp_code)
+            .await?;
+        let next_hash = self.hasher.hash_password(&input.new_password)?;
+        let updated = self
+            .repo
+            .update_user_password(user_id, next_hash, false)
+            .await?;
+        Ok(UserDto::from(updated))
+    }
+
     pub async fn change_password(
         &self,
         ctx: &RequestContext,
@@ -592,6 +722,9 @@ impl IdentityUseCases {
                 "Current password is incorrect".into(),
             ));
         }
+        let _ = self
+            .verify_and_consume_otp(&user.email, "change_password", &input.otp_code)
+            .await?;
         let next_hash = self.hasher.hash_password(&input.new_password)?;
         let updated = self
             .repo

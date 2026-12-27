@@ -1,5 +1,5 @@
 use crate::domain::{
-    entities::{CustomRole, InstanceBranding, MemberView, Membership, User, Workspace},
+    entities::{CustomRole, EmailOtp, InstanceBranding, MemberView, Membership, User, Workspace},
     repositories::IdentityRepository,
 };
 use async_trait::async_trait;
@@ -14,6 +14,7 @@ struct Store {
     memberships: Vec<Membership>,
     custom_roles: HashMap<Uuid, CustomRole>,
     branding: Option<InstanceBranding>,
+    email_otps: Vec<EmailOtp>,
 }
 
 #[derive(Default)]
@@ -342,5 +343,59 @@ impl IdentityRepository for InMemoryIdentityRepository {
             .read()
             .map_err(|_| DomainError::Internal("Repository lock poisoned".into()))?;
         Ok(guard.users.values().any(|u| !u.is_sandbox))
+    }
+
+    async fn create_email_otp(&self, otp: EmailOtp) -> Result<EmailOtp, DomainError> {
+        let mut guard = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Repository lock poisoned".into()))?;
+        guard.email_otps.push(otp.clone());
+        Ok(otp)
+    }
+
+    async fn find_latest_active_otp(
+        &self,
+        email: &str,
+        purpose: &str,
+    ) -> Result<Option<EmailOtp>, DomainError> {
+        let guard = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Repository lock poisoned".into()))?;
+        let now = chrono::Utc::now();
+        Ok(guard
+            .email_otps
+            .iter()
+            .filter(|o| {
+                o.email == email
+                    && o.purpose == purpose
+                    && o.consumed_at.is_none()
+                    && o.expires_at > now
+            })
+            .max_by_key(|o| o.created_at)
+            .cloned())
+    }
+
+    async fn increment_otp_attempts(&self, otp_id: Uuid) -> Result<(), DomainError> {
+        let mut guard = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Repository lock poisoned".into()))?;
+        if let Some(o) = guard.email_otps.iter_mut().find(|o| o.id == otp_id) {
+            o.attempts += 1;
+        }
+        Ok(())
+    }
+
+    async fn consume_otp(&self, otp_id: Uuid) -> Result<(), DomainError> {
+        let mut guard = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Repository lock poisoned".into()))?;
+        if let Some(o) = guard.email_otps.iter_mut().find(|o| o.id == otp_id) {
+            o.consumed_at = Some(chrono::Utc::now());
+        }
+        Ok(())
     }
 }

@@ -79,6 +79,8 @@ pub fn resolve_route(subpath: &str) -> Option<RouteResolution> {
     if normalized == "/auth/register"
         || normalized == "/auth/login"
         || normalized == "/auth/sandbox"
+        || normalized == "/auth/otp/request"
+        || normalized == "/auth/otp/reset-password"
         || normalized == "/branding"
         || normalized == "/branding/setup"
     {
