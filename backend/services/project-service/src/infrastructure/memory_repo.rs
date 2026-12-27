@@ -1,5 +1,6 @@
 use crate::domain::{
-    ActivityItem, Comment, Cycle, Label, Project, ProjectRepository, Subtask, Task, TaskFilter,
+    ActivityItem, Comment, Cycle, Label, Project, ProjectRepository, Shortcut, Subtask, Task,
+    TaskFilter,
 };
 use async_trait::async_trait;
 use shared_kernel::{DomainError, SentEmailRecord};
@@ -17,6 +18,7 @@ struct Store {
     comments: Vec<Comment>,
     activities: Vec<ActivityItem>,
     notifications: Vec<SentEmailRecord>,
+    shortcuts: HashMap<Uuid, Shortcut>,
 }
 
 #[derive(Default)]
@@ -476,5 +478,97 @@ impl ProjectRepository for InMemoryProjectRepository {
         list.sort_by_key(|n| std::cmp::Reverse(n.sent_at));
         list.truncate(limit);
         Ok(list)
+    }
+
+    async fn create_shortcut(&self, shortcut: Shortcut) -> Result<Shortcut, DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        g.shortcuts.insert(shortcut.id, shortcut.clone());
+        Ok(shortcut)
+    }
+
+    async fn find_shortcut(
+        &self,
+        workspace_id: Uuid,
+        shortcut_id: Uuid,
+    ) -> Result<Option<Shortcut>, DomainError> {
+        let g = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        Ok(g.shortcuts
+            .get(&shortcut_id)
+            .filter(|s| s.workspace_id == workspace_id)
+            .cloned())
+    }
+
+    async fn list_shortcuts(
+        &self,
+        workspace_id: Uuid,
+        project_id: Option<Uuid>,
+        workspace_only: bool,
+    ) -> Result<Vec<Shortcut>, DomainError> {
+        let g = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        let mut list: Vec<Shortcut> = g
+            .shortcuts
+            .values()
+            .filter(|s| {
+                if s.workspace_id != workspace_id {
+                    return false;
+                }
+                if let Some(pid) = project_id {
+                    s.project_id == Some(pid)
+                } else if workspace_only {
+                    s.project_id.is_none()
+                } else {
+                    true
+                }
+            })
+            .cloned()
+            .collect();
+        list.sort_by(|a, b| {
+            b.is_pinned
+                .cmp(&a.is_pinned)
+                .then_with(|| a.created_at.cmp(&b.created_at))
+        });
+        Ok(list)
+    }
+
+    async fn update_shortcut(&self, shortcut: Shortcut) -> Result<Shortcut, DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        if !g.shortcuts.contains_key(&shortcut.id) {
+            return Err(DomainError::NotFound("Shortcut not found".into()));
+        }
+        g.shortcuts.insert(shortcut.id, shortcut.clone());
+        Ok(shortcut)
+    }
+
+    async fn delete_shortcut(
+        &self,
+        workspace_id: Uuid,
+        shortcut_id: Uuid,
+    ) -> Result<(), DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        let matches = g
+            .shortcuts
+            .get(&shortcut_id)
+            .map(|s| s.workspace_id == workspace_id)
+            .unwrap_or(false);
+        if !matches {
+            return Err(DomainError::NotFound("Shortcut not found".into()));
+        }
+        g.shortcuts.remove(&shortcut_id);
+        Ok(())
     }
 }

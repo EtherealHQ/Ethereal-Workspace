@@ -1,4 +1,6 @@
-use crate::domain::{CycleStatus, IssueType, ProjectStatus, TaskPriority, TaskStatus};
+use crate::domain::{
+    CycleStatus, IssueType, ProjectStatus, ShortcutCategory, TaskPriority, TaskStatus,
+};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::Deserialize;
 use uuid::Uuid;
@@ -95,4 +97,23 @@ pub struct ToggleSubtaskInput {
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreateCommentInput {
     pub body_md: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateShortcutInput {
+    pub project_id: Option<Uuid>,
+    pub title: String,
+    pub url: String,
+    pub category: Option<ShortcutCategory>,
+    pub description: Option<String>,
+    pub is_pinned: Option<bool>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UpdateShortcutInput {
+    pub title: Option<String>,
+    pub url: Option<String>,
+    pub category: Option<ShortcutCategory>,
+    pub description: Option<Option<String>>,
+    pub is_pinned: Option<bool>,
 }

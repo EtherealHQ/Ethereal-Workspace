@@ -287,6 +287,67 @@ pub struct TaskDetailView {
     pub labels: Vec<Label>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ShortcutCategory {
+    Website,
+    Repo,
+    Cloud,
+    Design,
+    Docs,
+    Analytics,
+    #[default]
+    Custom,
+}
+
+impl fmt::Display for ShortcutCategory {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Website => write!(f, "website"),
+            Self::Repo => write!(f, "repo"),
+            Self::Cloud => write!(f, "cloud"),
+            Self::Design => write!(f, "design"),
+            Self::Docs => write!(f, "docs"),
+            Self::Analytics => write!(f, "analytics"),
+            Self::Custom => write!(f, "custom"),
+        }
+    }
+}
+
+impl FromStr for ShortcutCategory {
+    type Err = DomainError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.to_ascii_lowercase().as_str() {
+            "website" => Ok(Self::Website),
+            "repo" => Ok(Self::Repo),
+            "cloud" => Ok(Self::Cloud),
+            "design" => Ok(Self::Design),
+            "docs" => Ok(Self::Docs),
+            "analytics" => Ok(Self::Analytics),
+            "custom" => Ok(Self::Custom),
+            other => Err(DomainError::Validation(format!(
+                "Invalid shortcut category: {other}"
+            ))),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Shortcut {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub project_id: Option<Uuid>,
+    pub title: String,
+    pub url: String,
+    pub category: ShortcutCategory,
+    pub description: Option<String>,
+    pub is_pinned: bool,
+    pub created_by: Uuid,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct TaskFilter {
     pub project_id: Option<Uuid>,

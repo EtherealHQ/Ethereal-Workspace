@@ -52,6 +52,14 @@ pub fn api_router(use_cases: ProjectUseCases) -> Router {
         .route("/tasks/{task_id}/comments", post(handlers::add_comment))
         .route("/notifications", get(handlers::list_notifications))
         .route("/notifications/send", post(handlers::send_notification))
+        .route(
+            "/shortcuts",
+            get(handlers::list_shortcuts).post(handlers::create_shortcut),
+        )
+        .route(
+            "/shortcuts/{shortcut_id}",
+            patch(handlers::update_shortcut).delete(handlers::delete_shortcut),
+        )
         .layer(TraceLayer::new_for_http())
         .with_state(use_cases)
 }

@@ -1,6 +1,6 @@
 use crate::domain::{
     ActivityItem, Comment, Cycle, CycleStatus, IssueType, Label, Project, ProjectRepository,
-    ProjectStatus, Subtask, Task, TaskFilter, TaskPriority, TaskStatus,
+    ProjectStatus, Shortcut, ShortcutCategory, Subtask, Task, TaskFilter, TaskPriority, TaskStatus,
 };
 use async_trait::async_trait;
 use shared_kernel::{DomainError, SentEmailRecord};
@@ -807,4 +807,167 @@ impl ProjectRepository for PostgresProjectRepository {
         }
         Ok(out)
     }
+
+    async fn create_shortcut(&self, shortcut: Shortcut) -> Result<Shortcut, DomainError> {
+        sqlx::query(
+            r#"
+            INSERT INTO projects.shortcuts
+                (id, workspace_id, project_id, title, url, category, description, is_pinned, created_by, created_at, updated_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            "#,
+        )
+        .bind(shortcut.id)
+        .bind(shortcut.workspace_id)
+        .bind(shortcut.project_id)
+        .bind(&shortcut.title)
+        .bind(&shortcut.url)
+        .bind(shortcut.category.to_string())
+        .bind(&shortcut.description)
+        .bind(shortcut.is_pinned)
+        .bind(shortcut.created_by)
+        .bind(shortcut.created_at)
+        .bind(shortcut.updated_at)
+        .persistent(false)
+        .execute(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+        Ok(shortcut)
+    }
+
+    async fn find_shortcut(
+        &self,
+        workspace_id: Uuid,
+        shortcut_id: Uuid,
+    ) -> Result<Option<Shortcut>, DomainError> {
+        let row = sqlx::query(
+            r#"
+            SELECT id, workspace_id, project_id, title, url, category, description, is_pinned, created_by, created_at, updated_at
+            FROM projects.shortcuts
+            WHERE workspace_id = $1 AND id = $2
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(shortcut_id)
+        .persistent(false)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+
+        row.map(row_to_shortcut).transpose()
+    }
+
+    async fn list_shortcuts(
+        &self,
+        workspace_id: Uuid,
+        project_id: Option<Uuid>,
+        workspace_only: bool,
+    ) -> Result<Vec<Shortcut>, DomainError> {
+        let rows = if let Some(pid) = project_id {
+            sqlx::query(
+                r#"
+                SELECT id, workspace_id, project_id, title, url, category, description, is_pinned, created_by, created_at, updated_at
+                FROM projects.shortcuts
+                WHERE workspace_id = $1 AND project_id = $2
+                ORDER BY is_pinned DESC, created_at ASC
+                "#,
+            )
+            .bind(workspace_id)
+            .bind(pid)
+            .persistent(false)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(map_sqlx_err)?
+        } else if workspace_only {
+            sqlx::query(
+                r#"
+                SELECT id, workspace_id, project_id, title, url, category, description, is_pinned, created_by, created_at, updated_at
+                FROM projects.shortcuts
+                WHERE workspace_id = $1 AND project_id IS NULL
+                ORDER BY is_pinned DESC, created_at ASC
+                "#,
+            )
+            .bind(workspace_id)
+            .persistent(false)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(map_sqlx_err)?
+        } else {
+            sqlx::query(
+                r#"
+                SELECT id, workspace_id, project_id, title, url, category, description, is_pinned, created_by, created_at, updated_at
+                FROM projects.shortcuts
+                WHERE workspace_id = $1
+                ORDER BY is_pinned DESC, created_at ASC
+                "#,
+            )
+            .bind(workspace_id)
+            .persistent(false)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(map_sqlx_err)?
+        };
+
+        rows.into_iter().map(row_to_shortcut).collect()
+    }
+
+    async fn update_shortcut(&self, shortcut: Shortcut) -> Result<Shortcut, DomainError> {
+        let res = sqlx::query(
+            r#"
+            UPDATE projects.shortcuts
+            SET title = $3, url = $4, category = $5, description = $6, is_pinned = $7, updated_at = $8
+            WHERE workspace_id = $1 AND id = $2
+            "#,
+        )
+        .bind(shortcut.workspace_id)
+        .bind(shortcut.id)
+        .bind(&shortcut.title)
+        .bind(&shortcut.url)
+        .bind(shortcut.category.to_string())
+        .bind(&shortcut.description)
+        .bind(shortcut.is_pinned)
+        .bind(shortcut.updated_at)
+        .persistent(false)
+        .execute(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+        if res.rows_affected() == 0 {
+            return Err(DomainError::NotFound("Shortcut not found".into()));
+        }
+        Ok(shortcut)
+    }
+
+    async fn delete_shortcut(
+        &self,
+        workspace_id: Uuid,
+        shortcut_id: Uuid,
+    ) -> Result<(), DomainError> {
+        let res = sqlx::query("DELETE FROM projects.shortcuts WHERE workspace_id = $1 AND id = $2")
+            .bind(workspace_id)
+            .bind(shortcut_id)
+            .persistent(false)
+            .execute(&self.pool)
+            .await
+            .map_err(map_sqlx_err)?;
+        if res.rows_affected() == 0 {
+            return Err(DomainError::NotFound("Shortcut not found".into()));
+        }
+        Ok(())
+    }
+}
+
+fn row_to_shortcut(row: sqlx::postgres::PgRow) -> Result<Shortcut, DomainError> {
+    let cat_str: String = row.try_get("category").map_err(map_sqlx_err)?;
+    Ok(Shortcut {
+        id: row.try_get("id").map_err(map_sqlx_err)?,
+        workspace_id: row.try_get("workspace_id").map_err(map_sqlx_err)?,
+        project_id: row.try_get("project_id").map_err(map_sqlx_err)?,
+        title: row.try_get("title").map_err(map_sqlx_err)?,
+        url: row.try_get("url").map_err(map_sqlx_err)?,
+        category: ShortcutCategory::from_str(&cat_str).unwrap_or(ShortcutCategory::Custom),
+        description: row.try_get("description").map_err(map_sqlx_err)?,
+        is_pinned: row.try_get("is_pinned").map_err(map_sqlx_err)?,
+        created_by: row.try_get("created_by").map_err(map_sqlx_err)?,
+        created_at: row.try_get("created_at").map_err(map_sqlx_err)?,
+        updated_at: row.try_get("updated_at").map_err(map_sqlx_err)?,
+    })
 }

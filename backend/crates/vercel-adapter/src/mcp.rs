@@ -95,6 +95,33 @@ fn tool_definitions() -> Value {
             "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
         },
         {
+            "name": "list_shortcuts",
+            "description": "List Jira-style project shortcuts or global workspace quick links (websites, GitHub repos, cloud consoles, Figma, etc.).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "project_id": { "type": "string", "description": "Optional Project UUID to filter shortcuts for a specific project" },
+                    "scope": { "type": "string", "enum": ["workspace", "all"], "description": "Set to 'workspace' for global workspace shortcuts only" }
+                }
+            }
+        },
+        {
+            "name": "create_shortcut",
+            "description": "Create a Jira-style Project Shortcut or global Workspace Quick Link (e.g. Live Website, GitHub Repo, Vercel/Supabase Console, Figma).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "project_id": { "type": "string", "description": "Optional Project UUID (omit for global workspace quick link)" },
+                    "title": { "type": "string", "description": "Short display label (e.g. Production Site, GitHub Repo, Vercel Console)" },
+                    "url": { "type": "string", "description": "Full https:// or http:// URL" },
+                    "category": { "type": "string", "enum": ["website", "repo", "cloud", "design", "docs", "analytics", "custom"] },
+                    "description": { "type": "string", "description": "Optional short note" },
+                    "is_pinned": { "type": "boolean", "description": "Pin to sidebar/top of shortcuts" }
+                },
+                "required": ["title", "url"]
+            }
+        },
+        {
             "name": "create_project",
             "description": "Create a new Jira-style project in the active workspace.",
             "inputSchema": {
@@ -330,6 +357,28 @@ async fn execute_tool(
     match tool {
         "list_projects" => {
             let (_, v) = call_internal(router, Method::GET, "/projects", bearer, None).await?;
+            Ok(v)
+        }
+        "list_shortcuts" => {
+            let path = if let Some(pid) = args["project_id"].as_str().filter(|s| !s.is_empty()) {
+                format!("/shortcuts?project_id={pid}")
+            } else if args["scope"].as_str() == Some("workspace") {
+                "/shortcuts?scope=workspace".to_string()
+            } else {
+                "/shortcuts".to_string()
+            };
+            let (_, v) = call_internal(router, Method::GET, &path, bearer, None).await?;
+            Ok(v)
+        }
+        "create_shortcut" => {
+            let (_, v) = call_internal(
+                router,
+                Method::POST,
+                "/shortcuts",
+                bearer,
+                Some(args.clone()),
+            )
+            .await?;
             Ok(v)
         }
         "create_project" => {
