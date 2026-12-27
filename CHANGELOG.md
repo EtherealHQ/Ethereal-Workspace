@@ -5,6 +5,16 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.9.3] - 2026-12-27
+
+### Added
+- **Admin Reset Password (`POST /api/v1/workspaces/{workspace_id}/members/{user_id}/reset-password`)**: Workspace Owners and Admins can reset any teammate's password directly from `/team` with a confirmation dialog, generating a fresh temporary password and setting `must_change_password = true`.
+- **Exact Issued Credentials Copy Panel (`TeamPage.tsx`)**: Immediately after creating a teammate account or resetting a password, displays a dedicated **Credentials Ready** card containing the exact saved email, temporary password, and login URL with 1-click **Copy Login + Email + Password** and **Copy Password Only** actions.
+
+### Fixed
+- **Auto-Generated Password Mismatch on Provisioning (`TeamPage.tsx`)**: Stopped regenerating a brand-new random password inside the input right after clicking Create Account, which previously caused admins to copy a different password than the one actually hashed and saved in PostgreSQL.
+- **Re-Provisioning Removed Accounts (`identity-service`)**: When re-inviting an existing user who has zero active workspace memberships, updates their password hash with the newly supplied temporary password and enforces first-login password change.
+
 ## [1.9.2] - 2026-12-27
 
 ### Fixed
