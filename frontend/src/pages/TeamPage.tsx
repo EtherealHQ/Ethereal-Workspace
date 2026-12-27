@@ -4,6 +4,7 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  Pencil,
   Plus,
   RefreshCw,
   Shield,
@@ -14,6 +15,8 @@ import {
 } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle, Badge, Button, Input } from "@etherealui/react"
 import { useAuth } from "@/context/AuthContext"
+import { useToast } from "@/context/ToastContext"
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog"
 import { apiRequest, ApiError } from "@/lib/api"
 import {
   SOD_PERMISSIONS,
@@ -95,12 +98,16 @@ function generateTempPassword(): string {
 
 export function TeamPage() {
   const { activeWorkspace, user } = useAuth()
+  const { toast } = useToast()
   const queryClient = useQueryClient()
   const wsId = activeWorkspace?.id
   const canManage = activeWorkspace?.role === "owner" || activeWorkspace?.role === "admin"
 
   const [tab, setTab] = useState<"members" | "roles">("members")
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null)
+  const [confirmRemoveMember, setConfirmRemoveMember] = useState<MemberView | null>(null)
+  const [confirmDeleteRole, setConfirmDeleteRole] = useState<CustomRole | null>(null)
+  const [editingRoleId, setEditingRoleId] = useState<string | null>(null)
 
   // Account provisioning state
   const [email, setEmail] = useState("")
@@ -191,10 +198,13 @@ export function TeamPage() {
     mutationFn: (userId: string) =>
       apiRequest(`/workspaces/${wsId}/members/${userId}`, { method: "DELETE" }),
     onSuccess: () => {
-      setFeedback({ type: "ok", text: "Member removed from workspace." })
+      const removedName = confirmRemoveMember?.full_name || "Member"
+      setConfirmRemoveMember(null)
+      toast({ title: "Member removed", description: `${removedName} was removed from this workspace.`, variant: "success" })
       queryClient.invalidateQueries({ queryKey: ["workspace-members", wsId] })
     },
     onError: (err) => {
+      setConfirmRemoveMember(null)
       setFeedback({
         type: "err",
         text: err instanceof ApiError ? err.message : "Failed to remove member.",
@@ -202,27 +212,42 @@ export function TeamPage() {
     },
   })
 
-  const createCustomRole = useMutation({
+  const saveCustomRole = useMutation({
     mutationFn: () =>
-      apiRequest<CustomRole>(`/workspaces/${wsId}/roles`, {
-        method: "POST",
-        body: JSON.stringify({
-          name: roleName.trim(),
-          description: roleDesc.trim(),
-          permissions: rolePerms,
-        }),
-      }),
-    onSuccess: (created) => {
-      setFeedback({ type: "ok", text: `Custom role "${created.name}" created.` })
+      editingRoleId
+        ? apiRequest<CustomRole>(`/workspaces/${wsId}/roles/${editingRoleId}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              name: roleName.trim(),
+              description: roleDesc.trim(),
+              permissions: rolePerms,
+            }),
+          })
+        : apiRequest<CustomRole>(`/workspaces/${wsId}/roles`, {
+            method: "POST",
+            body: JSON.stringify({
+              name: roleName.trim(),
+              description: roleDesc.trim(),
+              permissions: rolePerms,
+            }),
+          }),
+    onSuccess: (saved) => {
+      toast({
+        title: editingRoleId ? "Custom role updated" : "Custom role created",
+        description: `Role "${saved.name}" (${saved.permissions.length} SoD permissions) saved.`,
+        variant: "success",
+      })
+      setEditingRoleId(null)
       setRoleName("")
       setRoleDesc("")
       setRolePerms(["issues.write", "docs.write"])
       queryClient.invalidateQueries({ queryKey: ["workspace-roles", wsId] })
+      queryClient.invalidateQueries({ queryKey: ["workspace-members", wsId] })
     },
     onError: (err) => {
       setFeedback({
         type: "err",
-        text: err instanceof ApiError ? err.message : "Failed to create custom role.",
+        text: err instanceof ApiError ? err.message : "Failed to save custom role.",
       })
     },
   })
@@ -231,11 +256,14 @@ export function TeamPage() {
     mutationFn: (roleId: string) =>
       apiRequest(`/workspaces/${wsId}/roles/${roleId}`, { method: "DELETE" }),
     onSuccess: () => {
-      setFeedback({ type: "ok", text: "Custom role deleted." })
+      const name = confirmDeleteRole?.name || "Role"
+      setConfirmDeleteRole(null)
+      toast({ title: "Custom role deleted", description: `Role "${name}" has been removed.`, variant: "success" })
       queryClient.invalidateQueries({ queryKey: ["workspace-roles", wsId] })
       queryClient.invalidateQueries({ queryKey: ["workspace-members", wsId] })
     },
     onError: (err) => {
+      setConfirmDeleteRole(null)
       setFeedback({
         type: "err",
         text: err instanceof ApiError ? err.message : "Failed to delete custom role.",
@@ -258,7 +286,7 @@ export function TeamPage() {
   const handleCreateRoleSubmit = (e: FormEvent) => {
     e.preventDefault()
     setFeedback(null)
-    createCustomRole.mutate()
+    saveCustomRole.mutate()
   }
 
   return (
@@ -539,7 +567,7 @@ export function TeamPage() {
                           {canManage && m.user_id !== user?.id && (
                             <button
                               type="button"
-                              onClick={() => removeMember.mutate(m.user_id)}
+                              onClick={() => setConfirmRemoveMember(m)}
                               aria-label={`Remove ${m.full_name}`}
                               className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive"
                             >
@@ -629,16 +657,39 @@ export function TeamPage() {
                   </div>
                 </div>
 
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="sm"
-                  className="gap-1.5"
-                  disabled={createCustomRole.isPending}
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  <span>{createCustomRole.isPending ? "Creating..." : "Create Custom Role"}</span>
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    className="gap-1.5"
+                    disabled={saveCustomRole.isPending}
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      {saveCustomRole.isPending
+                        ? "Saving..."
+                        : editingRoleId
+                          ? "Update Custom Role"
+                          : "Create Custom Role"}
+                    </span>
+                  </Button>
+                  {editingRoleId && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setEditingRoleId(null)
+                        setRoleName("")
+                        setRoleDesc("")
+                        setRolePerms(["issues.write", "docs.write"])
+                      }}
+                    >
+                      Cancel edit
+                    </Button>
+                  )}
+                </div>
               </form>
             </section>
           )}
@@ -667,14 +718,31 @@ export function TeamPage() {
                         </p>
                       </div>
                       {canManage && (
-                        <button
-                          type="button"
-                          onClick={() => deleteCustomRole.mutate(r.id)}
-                          aria-label={`Delete role ${r.name}`}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingRoleId(r.id)
+                              setRoleName(r.name)
+                              setRoleDesc(r.description)
+                              setRolePerms(r.permissions)
+                            }}
+                            aria-label={`Edit role ${r.name}`}
+                            title="Edit custom role"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteRole(r)}
+                            aria-label={`Delete role ${r.name}`}
+                            title="Delete custom role"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
                       )}
                     </div>
                     <div className="mt-3 flex flex-wrap gap-1.5">
@@ -731,6 +799,30 @@ export function TeamPage() {
           </section>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmRemoveMember)}
+        title={`Remove ${confirmRemoveMember?.full_name || "member"}?`}
+        description={`This will revoke ${confirmRemoveMember?.email || "this user"}'s access to ${activeWorkspace?.name || "this workspace"}. Their historical issues and comments will remain intact.`}
+        confirmLabel="Remove Member"
+        loading={removeMember.isPending}
+        onCancel={() => setConfirmRemoveMember(null)}
+        onConfirm={() => {
+          if (confirmRemoveMember) removeMember.mutate(confirmRemoveMember.user_id)
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteRole)}
+        title={`Delete custom role "${confirmDeleteRole?.name || ""}"?`}
+        description="Members currently assigned this custom role will revert to their Base Access Tier permissions. This action cannot be undone."
+        confirmLabel="Delete Role"
+        loading={deleteCustomRole.isPending}
+        onCancel={() => setConfirmDeleteRole(null)}
+        onConfirm={() => {
+          if (confirmDeleteRole) deleteCustomRole.mutate(confirmDeleteRole.id)
+        }}
+      />
     </div>
   )
 }
