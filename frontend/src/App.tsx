@@ -14,24 +14,31 @@ import { StoragePage } from "@/pages/StoragePage"
 import { ProfilePage } from "@/pages/ProfilePage"
 import { SettingsPage } from "@/pages/SettingsPage"
 
-const CACHE_KEY = "ethereal.query.cache.v1"
-const CACHE_TTL_MS = 1000 * 60 * 15 // 15 minutes
+const CACHE_KEY = "ethereal.query.cache.v2"
+const CACHE_TTL_MS = 1000 * 60 * 5 // 5 minutes within active browser session
+
+// Purge any stale legacy localStorage query cache
+try {
+  localStorage.removeItem("ethereal.query.cache.v1")
+} catch {
+  // Ignore
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: 1,
-      staleTime: 60_000, // 1 min fresh cache (prevents redundant DB round-trips)
-      gcTime: 1000 * 60 * 30, // keep in memory for 30 min
-      refetchOnWindowFocus: false, // avoid refetch storms on tab switch / mobile resume
+      staleTime: 30_000, // 30s fresh cache, revalidates cleanly after actions/refresh
+      gcTime: 1000 * 60 * 15,
+      refetchOnWindowFocus: false,
       refetchOnReconnect: true,
     },
   },
 })
 
-// Instant Stale-While-Revalidate Hydration from localStorage (0ms initial paint on refresh!)
+// Session-scoped SWR Hydration (fast page refresh, auto-wiped when Chrome closes or on logout!)
 try {
-  const raw = localStorage.getItem(CACHE_KEY)
+  const raw = sessionStorage.getItem(CACHE_KEY)
   if (raw) {
     const parsed = JSON.parse(raw) as {
       savedAt: number
@@ -55,10 +62,16 @@ queryClient.getQueryCache().subscribe(() => {
       const entries = queryClient
         .getQueryCache()
         .getAll()
-        .filter((q) => q.state.status === "success" && q.state.data !== undefined)
-        .slice(0, 40)
+        .filter(
+          (q) =>
+            q.state.status === "success" &&
+            q.state.data !== undefined &&
+            q.queryKey[0] !== "storage-status" &&
+            q.queryKey[0] !== "vault-secrets",
+        )
+        .slice(0, 30)
         .map((q) => ({ key: [...q.queryKey], data: q.state.data }))
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), entries }))
+      sessionStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), entries }))
     } catch {
       // Ignore quota errors
     }

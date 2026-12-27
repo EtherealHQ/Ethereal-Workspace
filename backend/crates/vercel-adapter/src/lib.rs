@@ -1,10 +1,11 @@
 pub mod mcp;
 
 use axum::{
+    http::StatusCode,
     routing::{get, post},
     Json, Router,
 };
-use shared_kernel::{ApiResponse, HealthResponse};
+use shared_kernel::{check_pg_health, ApiResponse, HealthResponse};
 use sqlx::PgPool;
 use tower_http::cors::{Any, CorsLayer};
 
@@ -18,6 +19,7 @@ pub fn build_serverless_router() -> Router {
         identity_service::build_api_router(),
         project_service::build_api_router(),
         docs_service::build_api_router(),
+        None,
     )
 }
 
@@ -26,20 +28,64 @@ pub fn build_serverless_router_with_pool(pool: PgPool) -> Router {
     compose_api_v1(
         identity_service::build_api_router_with_pool(pool.clone()),
         project_service::build_api_router_with_pool(pool.clone()),
-        docs_service::build_api_router_with_pool(pool),
+        docs_service::build_api_router_with_pool(pool.clone()),
+        Some(pool),
     )
 }
 
-fn compose_api_v1(identity: Router, projects: Router, docs: Router) -> Router {
+fn compose_api_v1(
+    identity: Router,
+    projects: Router,
+    docs: Router,
+    pool: Option<PgPool>,
+) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods(Any)
         .allow_headers(Any);
 
+    let keepalive_pool = pool.clone();
+    let keepalive_handler = move || {
+        let pool = keepalive_pool.clone();
+        async move {
+            match pool {
+                Some(p) => match check_pg_health(&p).await {
+                    Ok(()) => (
+                        StatusCode::OK,
+                        Json(ApiResponse::ok(serde_json::json!({
+                            "status": "alive",
+                            "database": "postgres",
+                            "version": env!("CARGO_PKG_VERSION"),
+                            "timestamp": chrono::Utc::now()
+                        }))),
+                    ),
+                    Err(_) => (
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        Json(ApiResponse::ok(serde_json::json!({
+                            "status": "degraded",
+                            "database": "postgres",
+                            "timestamp": chrono::Utc::now()
+                        }))),
+                    ),
+                },
+                None => (
+                    StatusCode::OK,
+                    Json(ApiResponse::ok(serde_json::json!({
+                        "status": "alive",
+                        "database": "memory",
+                        "version": env!("CARGO_PKG_VERSION"),
+                        "timestamp": chrono::Utc::now()
+                    }))),
+                ),
+            }
+        }
+    };
+
     // Strip duplicate `/health` routes from nested services by nesting under `/api/v1`
     // after exposing dedicated service health endpoints + unified `/api/v1/health`.
     let api_v1 = Router::new()
         .route("/health", get(serverless_health))
+        .route("/cron/keepalive", get(keepalive_handler))
         .merge(identity)
         .merge(projects)
         .merge(docs);
