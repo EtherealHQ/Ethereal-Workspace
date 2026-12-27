@@ -66,10 +66,26 @@ impl DomainError {
 impl IntoResponse for DomainError {
     fn into_response(self) -> Response {
         let status = self.status_code();
+        let code = self.error_code().to_string();
+        let client_message = match &self {
+            Self::Internal(_) => {
+                tracing::error!(error = %self, "Internal server error (sanitized from client response)");
+                "Something went wrong on our side. Please try again in a moment.".to_string()
+            }
+            Self::BadGateway(_) => {
+                tracing::error!(error = %self, "Upstream gateway error (sanitized from client response)");
+                "Service is temporarily unavailable. Please try again in a moment.".to_string()
+            }
+            Self::NotFound(msg)
+            | Self::Conflict(msg)
+            | Self::Validation(msg)
+            | Self::Unauthorized(msg)
+            | Self::Forbidden(msg) => msg.clone(),
+        };
         let body = ApiErrorBody {
             success: false,
-            code: self.error_code().to_string(),
-            message: self.to_string(),
+            code,
+            message: client_message,
         };
         (status, Json(body)).into_response()
     }

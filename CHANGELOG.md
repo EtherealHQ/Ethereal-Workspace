@@ -5,6 +5,13 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-27
+
+### Fixed
+- **Supabase Transaction Pooler (`:6543`) Prepared Statement Collisions**: Marked all 61 SQLx queries across `shared-kernel`, `identity-service`, `project-service`, and `docs-service` with `.persistent(false)` so `sqlx 0.8` uses unnamed PostgreSQL statements and never throws `prepared statement "sqlx_s_*" already exists`.
+- **Production Error Sanitization (`shared-kernel/src/error.rs`)**: Logged raw internal/database errors exclusively server-side via `tracing::error!` while returning clean, user-safe messages to API clients.
+- **Native Ethereal UI ConfirmationDialog**: Switched `ConfirmDialog.tsx` to wrap `@etherealui/react`'s native `<ConfirmationDialog>` component directly.
+
 ## [1.9.0] - 2026-12-27
 
 ### Added

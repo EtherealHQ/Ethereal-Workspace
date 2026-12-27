@@ -101,7 +101,7 @@ impl IdentityRepository for PostgresIdentityRepository {
         .bind(user.must_change_password)
         .bind(user.created_at)
         .bind(user.updated_at)
-        .fetch_one(&self.pool)
+        .persistent(false).fetch_one(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
 
@@ -117,7 +117,7 @@ impl IdentityRepository for PostgresIdentityRepository {
             "#,
         )
         .bind(email)
-        .fetch_optional(&self.pool)
+        .persistent(false).fetch_optional(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
 
@@ -133,7 +133,7 @@ impl IdentityRepository for PostgresIdentityRepository {
             "#,
         )
         .bind(id)
-        .fetch_optional(&self.pool)
+        .persistent(false).fetch_optional(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
 
@@ -157,7 +157,7 @@ impl IdentityRepository for PostgresIdentityRepository {
         .bind(user_id)
         .bind(&password_hash)
         .bind(must_change_password)
-        .fetch_optional(&self.pool)
+        .persistent(false).fetch_optional(&self.pool)
         .await
         .map_err(map_sqlx_err)?
         .ok_or_else(|| DomainError::NotFound("User not found".into()))?;
@@ -181,7 +181,7 @@ impl IdentityRepository for PostgresIdentityRepository {
         .bind(workspace.created_by)
         .bind(workspace.created_at)
         .bind(workspace.updated_at)
-        .fetch_one(&self.pool)
+        .persistent(false).fetch_one(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
 
@@ -197,6 +197,7 @@ impl IdentityRepository for PostgresIdentityRepository {
             "#,
         )
         .bind(id)
+        .persistent(false)
         .fetch_optional(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
@@ -213,6 +214,7 @@ impl IdentityRepository for PostgresIdentityRepository {
             "#,
         )
         .bind(slug)
+        .persistent(false)
         .fetch_optional(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
@@ -234,7 +236,7 @@ impl IdentityRepository for PostgresIdentityRepository {
             "#,
         )
         .bind(user_id)
-        .fetch_all(&self.pool)
+        .persistent(false).fetch_all(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
 
@@ -261,7 +263,7 @@ impl IdentityRepository for PostgresIdentityRepository {
         .bind(membership.role.to_string())
         .bind(membership.custom_role_id)
         .bind(membership.created_at)
-        .fetch_one(&self.pool)
+        .persistent(false).fetch_one(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
 
@@ -282,6 +284,7 @@ impl IdentityRepository for PostgresIdentityRepository {
         )
         .bind(workspace_id)
         .bind(user_id)
+        .persistent(false)
         .fetch_optional(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
@@ -303,6 +306,7 @@ impl IdentityRepository for PostgresIdentityRepository {
             "#,
         )
         .bind(workspace_id)
+        .persistent(false)
         .fetch_all(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
@@ -350,6 +354,7 @@ impl IdentityRepository for PostgresIdentityRepository {
         .bind(user_id)
         .bind(role.to_string())
         .bind(custom_role_id)
+        .persistent(false)
         .fetch_optional(&self.pool)
         .await
         .map_err(map_sqlx_err)?
@@ -371,6 +376,7 @@ impl IdentityRepository for PostgresIdentityRepository {
         )
         .bind(workspace_id)
         .bind(user_id)
+        .persistent(false)
         .execute(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
@@ -391,6 +397,7 @@ impl IdentityRepository for PostgresIdentityRepository {
             "#,
         )
         .bind(workspace_id)
+        .persistent(false)
         .fetch_all(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
@@ -416,7 +423,7 @@ impl IdentityRepository for PostgresIdentityRepository {
         .bind(perms)
         .bind(role.is_system)
         .bind(role.created_at)
-        .fetch_one(&self.pool)
+        .persistent(false).fetch_one(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
 
@@ -446,6 +453,7 @@ impl IdentityRepository for PostgresIdentityRepository {
         .bind(&name)
         .bind(&description)
         .bind(perms)
+        .persistent(false)
         .fetch_optional(&self.pool)
         .await
         .map_err(map_sqlx_err)?
@@ -467,6 +475,7 @@ impl IdentityRepository for PostgresIdentityRepository {
         )
         .bind(workspace_id)
         .bind(role_id)
+        .persistent(false)
         .execute(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
@@ -486,6 +495,7 @@ impl IdentityRepository for PostgresIdentityRepository {
             WHERE id = 1
             "#,
         )
+        .persistent(false)
         .fetch_optional(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
@@ -538,7 +548,7 @@ impl IdentityRepository for PostgresIdentityRepository {
         .bind(branding.mcp_enabled)
         .bind(branding.setup_completed)
         .bind(branding.updated_at)
-        .fetch_one(&self.pool)
+        .persistent(false).fetch_one(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
 
@@ -563,6 +573,7 @@ impl IdentityRepository for PostgresIdentityRepository {
             WHERE is_sandbox = FALSE
             "#,
         )
+        .persistent(false)
         .fetch_one(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
@@ -586,7 +597,7 @@ impl IdentityRepository for PostgresIdentityRepository {
         .bind(otp.expires_at)
         .bind(otp.consumed_at)
         .bind(otp.created_at)
-        .execute(&self.pool)
+        .persistent(false).execute(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
         Ok(otp)
@@ -608,7 +619,7 @@ impl IdentityRepository for PostgresIdentityRepository {
         )
         .bind(email)
         .bind(purpose)
-        .fetch_optional(&self.pool)
+        .persistent(false).fetch_optional(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
 
@@ -631,6 +642,7 @@ impl IdentityRepository for PostgresIdentityRepository {
     async fn increment_otp_attempts(&self, otp_id: Uuid) -> Result<(), DomainError> {
         sqlx::query("UPDATE identity.email_otps SET attempts = attempts + 1 WHERE id = $1")
             .bind(otp_id)
+            .persistent(false)
             .execute(&self.pool)
             .await
             .map_err(map_sqlx_err)?;
@@ -640,6 +652,7 @@ impl IdentityRepository for PostgresIdentityRepository {
     async fn consume_otp(&self, otp_id: Uuid) -> Result<(), DomainError> {
         sqlx::query("UPDATE identity.email_otps SET consumed_at = NOW() WHERE id = $1")
             .bind(otp_id)
+            .persistent(false)
             .execute(&self.pool)
             .await
             .map_err(map_sqlx_err)?;
