@@ -13,6 +13,7 @@ import {
 } from "lucide-react"
 import { Badge, Button, Input, Skeleton } from "@etherealui/react"
 import { apiRequest } from "@/lib/api"
+import { ShortcutsBar } from "@/components/shortcuts/ShortcutsBar"
 import type { DashboardSummary, DocumentItem, Project, TaskPriority } from "@/lib/types"
 
 type QuickModalType = "project" | "task" | "doc"
@@ -289,6 +290,9 @@ export function DashboardPage() {
               <p className="mt-3 text-3xl font-semibold tabular-nums">{docs?.length ?? 0}</p>
             </div>
           </div>
+
+          {/* Jira / Notion-Style Workspace Quick Links */}
+          <ShortcutsBar mode="grid" />
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             {/* My Assigned Tasks & Upcoming Deadlines */}

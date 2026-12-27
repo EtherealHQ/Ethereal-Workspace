@@ -5,6 +5,13 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-27
+
+### Added
+- **Jira-Style Project Shortcuts (`ProjectBoardPage.tsx`, `ShortcutsBar.tsx`)**: Added a dedicated Project Shortcuts strip right below every project's header for 1-click links to Production/Live sites, GitHub repositories, Cloud Consoles (Vercel, Supabase, Cloudflare), Figma designs, external docs, and monitoring/analytics dashboards, with inline Manage (edit/delete) and confirmation dialogs.
+- **Workspace Quick Links Launchpad & Sidebar Pinned Shortcuts (`DashboardPage.tsx`, `AppShell.tsx`)**: Added a global **Workspace Quick Links** grid on Overview plus a Jira-style **Shortcuts** section in the left sidebar for pinned workspace links accessible from any page.
+- **Shortcuts Microservice API & MCP Tools (`project-service`, `api-gateway`, `vercel-adapter/src/mcp.rs`)**: Added `projects.shortcuts` PostgreSQL schema (`20260101000004_project_shortcuts.sql`), full CRUD endpoints (`GET/POST /api/v1/shortcuts`, `PATCH/DELETE /api/v1/shortcuts/{id}`) with `.persistent(false)` pooler safety, plus `list_shortcuts` and `create_shortcut` MCP tools.
+
 ## [1.9.3] - 2026-12-27
 
 ### Added

@@ -32,6 +32,7 @@ import { Badge, Button, Input, Skeleton } from "@etherealui/react"
 import { useAuth } from "@/context/AuthContext"
 import { useToast } from "@/context/ToastContext"
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog"
+import { ShortcutsBar } from "@/components/shortcuts/ShortcutsBar"
 import { apiRequest } from "@/lib/api"
 import type {
   Cycle,
@@ -620,6 +621,9 @@ export function ProjectBoardPage() {
           })}
         </div>
       </div>
+
+      {/* Jira-Style Project Shortcuts Strip */}
+      {projectId && <ShortcutsBar projectId={projectId} mode="strip" />}
 
       {/* Jira Filter Bar (Avatar Filter + Issue Type + Search + Scope) */}
       {(activeTab === "board" || activeTab === "list") && (
