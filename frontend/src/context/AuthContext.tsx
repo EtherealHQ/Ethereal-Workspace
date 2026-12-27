@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react"
-import { apiRequest, getAuthToken, setAuthToken } from "@/lib/api"
+import { ApiError, apiRequest, getAuthToken, setAuthToken } from "@/lib/api"
 import { seedSandboxWorkspace } from "@/lib/sandboxSeed"
 import type { AuthResponse, UserDto, WorkspaceSummaryDto } from "@/lib/types"
 
@@ -60,7 +60,11 @@ function loadStoredSession(): AuthSession | null {
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(() => loadStoredSession())
-  const [isLoading, setIsLoading] = useState<boolean>(Boolean(getAuthToken()))
+  // Optimistic instant boot: if we already have a stored session + token, render immediately
+  // and revalidate /auth/me silently in the background!
+  const [isLoading, setIsLoading] = useState<boolean>(
+    () => Boolean(getAuthToken()) && !loadStoredSession(),
+  )
 
   const applyAuth = useCallback((res: AuthResponse) => {
     setAuthToken(res.access_token)
@@ -76,6 +80,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(() => {
     setAuthToken(null)
     localStorage.removeItem(SESSION_KEY)
+    localStorage.removeItem("ethereal.query.cache.v1")
     setSession(null)
   }, [])
 
@@ -105,8 +110,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem(SESSION_KEY, JSON.stringify(next))
         setSession(next)
       })
-      .catch(() => {
-        logout()
+      .catch((err) => {
+        // Only kick to /login when the token is genuinely rejected (401).
+        // Never wipe session on transient mobile network blips or 5xx cold-start errors!
+        if (err instanceof ApiError && err.status === 401) {
+          logout()
+        }
       })
       .finally(() => setIsLoading(false))
   }, [logout])
