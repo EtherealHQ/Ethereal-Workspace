@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
+  Check,
+  Copy,
   Eye,
   EyeOff,
   KeyRound,
@@ -12,6 +14,7 @@ import {
   Trash2,
   UserPlus,
   Users,
+  X,
 } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle, Badge, Button, Input } from "@etherealui/react"
 import { useAuth } from "@/context/AuthContext"
@@ -106,8 +109,16 @@ export function TeamPage() {
   const [tab, setTab] = useState<"members" | "roles">("members")
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null)
   const [confirmRemoveMember, setConfirmRemoveMember] = useState<MemberView | null>(null)
+  const [confirmResetMember, setConfirmResetMember] = useState<MemberView | null>(null)
   const [confirmDeleteRole, setConfirmDeleteRole] = useState<CustomRole | null>(null)
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null)
+  const [issuedCreds, setIssuedCreds] = useState<{
+    fullName: string
+    email: string
+    password: string
+    mode: "created" | "reset"
+  } | null>(null)
+  const [copiedCred, setCopiedCred] = useState<"all" | "pw" | null>(null)
 
   // Account provisioning state
   const [email, setEmail] = useState("")
@@ -135,21 +146,31 @@ export function TeamPage() {
   })
 
   const provisionMember = useMutation({
-    mutationFn: () =>
-      apiRequest<MemberView>(`/workspaces/${wsId}/members`, {
+    mutationFn: async () => {
+      const submittedPassword = defaultPassword.trim()
+      const created = await apiRequest<MemberView>(`/workspaces/${wsId}/members`, {
         method: "POST",
         body: JSON.stringify({
           email,
           full_name: fullName || undefined,
           role: baseRole,
-          password: defaultPassword || undefined,
+          password: submittedPassword || undefined,
           custom_role_id: selectedCustomRoleId || undefined,
         }),
-      }),
-    onSuccess: (created) => {
-      setFeedback({
-        type: "ok",
-        text: `Account created for ${created.email}. Temporary password set (user will be prompted to change it on first login).`,
+      })
+      return { created, submittedPassword }
+    },
+    onSuccess: ({ created, submittedPassword }) => {
+      setIssuedCreds({
+        fullName: created.full_name,
+        email: created.email,
+        password: submittedPassword,
+        mode: "created",
+      })
+      toast({
+        title: "Account created",
+        description: `Copy ${created.full_name}'s temporary credentials from the box above before sharing.`,
+        variant: "success",
       })
       setEmail("")
       setFullName("")
@@ -161,6 +182,38 @@ export function TeamPage() {
       setFeedback({
         type: "err",
         text: err instanceof ApiError ? err.message : "Failed to create team account.",
+      })
+    },
+  })
+
+  const resetMemberPassword = useMutation({
+    mutationFn: async (member: MemberView) => {
+      const nextTempPassword = generateTempPassword()
+      await apiRequest(`/workspaces/${wsId}/members/${member.user_id}/reset-password`, {
+        method: "POST",
+        body: JSON.stringify({ new_password: nextTempPassword }),
+      })
+      return { member, nextTempPassword }
+    },
+    onSuccess: ({ member, nextTempPassword }) => {
+      setConfirmResetMember(null)
+      setIssuedCreds({
+        fullName: member.full_name,
+        email: member.email,
+        password: nextTempPassword,
+        mode: "reset",
+      })
+      toast({
+        title: "Temporary password reset",
+        description: `New password generated for ${member.full_name}. Copy it from the box above.`,
+        variant: "success",
+      })
+    },
+    onError: (err) => {
+      setConfirmResetMember(null)
+      setFeedback({
+        type: "err",
+        text: err instanceof ApiError ? err.message : "Failed to reset member password.",
       })
     },
   })
@@ -345,6 +398,89 @@ export function TeamPage() {
           <AlertTitle>{feedback.type === "err" ? "Error" : "Saved"}</AlertTitle>
           <AlertDescription>{feedback.text}</AlertDescription>
         </Alert>
+      )}
+
+      {/* Issued Credentials Banner — Always shows the EXACT saved password so admins never copy the wrong one */}
+      {issuedCreds && (
+        <section className="rounded-2xl border border-primary/40 bg-primary/5 p-5 shadow-xs">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <KeyRound className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span>
+                  {issuedCreds.mode === "created"
+                    ? `Credentials Ready for ${issuedCreds.fullName}`
+                    : `New Temporary Password for ${issuedCreds.fullName}`}
+                </span>
+              </h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Copy and share these exact credentials now. The user will be prompted to change their password on first login.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIssuedCreds(null)}
+              aria-label="Dismiss credentials box"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="mt-3 grid grid-cols-1 gap-2 rounded-xl border border-border bg-card p-3.5 font-mono text-xs sm:grid-cols-2">
+            <div>
+              <span className="block text-[10px] uppercase text-muted-foreground">Email</span>
+              <span className="font-semibold text-foreground select-all">{issuedCreds.email}</span>
+            </div>
+            <div>
+              <span className="block text-[10px] uppercase text-muted-foreground">
+                Temporary Password (Exact Saved Value)
+              </span>
+              <span className="font-semibold text-primary select-all">{issuedCreds.password}</span>
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => {
+                const loginUrl =
+                  typeof window !== "undefined" ? `${window.location.origin}/login` : "/login"
+                navigator.clipboard.writeText(
+                  `Login: ${loginUrl}\nEmail: ${issuedCreds.email}\nTemporary Password: ${issuedCreds.password}`,
+                )
+                setCopiedCred("all")
+                toast({ title: "Copied login credentials", variant: "success" })
+                setTimeout(() => setCopiedCred(null), 2000)
+              }}
+            >
+              {copiedCred === "all" ? (
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>{copiedCred === "all" ? "Copied All!" : "Copy Login + Email + Password"}</span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => {
+                navigator.clipboard.writeText(issuedCreds.password)
+                setCopiedCred("pw")
+                toast({ title: "Copied password", variant: "success" })
+                setTimeout(() => setCopiedCred(null), 2000)
+              }}
+            >
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{copiedCred === "pw" ? "Copied!" : "Copy Password Only"}</span>
+            </Button>
+          </div>
+        </section>
       )}
 
       {tab === "members" ? (
@@ -565,14 +701,26 @@ export function TeamPage() {
                         </td>
                         <td className="py-3 text-right">
                           {canManage && m.user_id !== user?.id && (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmRemoveMember(m)}
-                              aria-label={`Remove ${m.full_name}`}
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive"
-                            >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
-                            </button>
+                            <div className="inline-flex items-center justify-end gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setConfirmResetMember(m)}
+                                aria-label={`Reset password for ${m.full_name}`}
+                                title="Reset temporary password"
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-primary"
+                              >
+                                <KeyRound className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRemoveMember(m)}
+                                aria-label={`Remove ${m.full_name}`}
+                                title="Remove member"
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive"
+                              >
+                                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                            </div>
                           )}
                         </td>
                       </tr>
@@ -799,6 +947,19 @@ export function TeamPage() {
           </section>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmResetMember)}
+        title={`Reset password for ${confirmResetMember?.full_name || "member"}?`}
+        description={`A new temporary password will be generated for ${confirmResetMember?.email || "this member"} and displayed for you to copy. They will be prompted to change it on next login.`}
+        confirmLabel="Generate New Password"
+        variant="primary"
+        loading={resetMemberPassword.isPending}
+        onCancel={() => setConfirmResetMember(null)}
+        onConfirm={() => {
+          if (confirmResetMember) resetMemberPassword.mutate(confirmResetMember)
+        }}
+      />
 
       <ConfirmDialog
         open={Boolean(confirmRemoveMember)}
