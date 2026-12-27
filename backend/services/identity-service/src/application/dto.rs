@@ -45,6 +45,11 @@ pub struct UpdateMemberRoleInput {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+pub struct AdminResetPasswordInput {
+    pub new_password: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub struct ChangePasswordInput {
     pub current_password: Option<String>,
     pub otp_code: Option<String>,

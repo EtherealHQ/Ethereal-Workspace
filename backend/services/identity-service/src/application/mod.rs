@@ -2,10 +2,10 @@ pub mod dto;
 pub mod service;
 
 pub use dto::{
-    AuthResponse, ChangePasswordInput, CreateCustomRoleInput, CreateMcpTokenInput,
-    CreateWorkspaceInput, InitialSetupInput, InviteMemberInput, LoginInput, McpTokenResponse,
-    MeResponse, OtpRequestedResponse, RegisterInput, RequestOtpInput, ResetPasswordWithOtpInput,
-    SwitchWorkspaceInput, UpdateBrandingInput, UpdateCustomRoleInput, UpdateMemberRoleInput,
-    UserDto, WorkspaceSummaryDto,
+    AdminResetPasswordInput, AuthResponse, ChangePasswordInput, CreateCustomRoleInput,
+    CreateMcpTokenInput, CreateWorkspaceInput, InitialSetupInput, InviteMemberInput, LoginInput,
+    McpTokenResponse, MeResponse, OtpRequestedResponse, RegisterInput, RequestOtpInput,
+    ResetPasswordWithOtpInput, SwitchWorkspaceInput, UpdateBrandingInput, UpdateCustomRoleInput,
+    UpdateMemberRoleInput, UserDto, WorkspaceSummaryDto,
 };
 pub use service::IdentityUseCases;

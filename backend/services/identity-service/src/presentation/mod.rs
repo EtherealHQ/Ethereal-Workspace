@@ -38,6 +38,10 @@ pub fn api_router(use_cases: IdentityUseCases) -> Router {
             patch(handlers::update_member_role).delete(handlers::remove_member),
         )
         .route(
+            "/workspaces/{workspace_id}/members/{user_id}/reset-password",
+            post(handlers::admin_reset_member_password),
+        )
+        .route(
             "/workspaces/{workspace_id}/roles",
             get(handlers::list_custom_roles).post(handlers::create_custom_role),
         )
