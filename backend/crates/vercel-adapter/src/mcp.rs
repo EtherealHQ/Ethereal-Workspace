@@ -5,6 +5,7 @@ use axum::{
     response::IntoResponse,
     Json, Router,
 };
+use chrono::{Duration, Utc};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use shared_kernel::{JwtConfig, JwtService, WorkspaceRole};
@@ -148,13 +149,15 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "create_sprint",
-            "description": "Create a Sprint/Cycle inside a project.",
+            "description": "Create a Sprint/Cycle inside a project (defaults to a 14-day sprint starting today if start_date/end_date are omitted).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "project_id": { "type": "string", "description": "Project UUID" },
                     "name": { "type": "string", "description": "Sprint name (e.g. Sprint 1 - MVP)" },
-                    "goal": { "type": "string", "description": "Sprint goal" }
+                    "goal": { "type": "string", "description": "Sprint goal" },
+                    "start_date": { "type": "string", "description": "Optional start date YYYY-MM-DD (defaults to today)" },
+                    "end_date": { "type": "string", "description": "Optional end date YYYY-MM-DD (defaults to today + 14 days)" }
                 },
                 "required": ["project_id", "name"]
             }
@@ -378,6 +381,17 @@ async fn execute_tool(
             let project_id = args["project_id"]
                 .as_str()
                 .ok_or_else(|| "project_id is required".to_string())?;
+            let today = Utc::now().date_naive();
+            let start_date = args["start_date"]
+                .as_str()
+                .filter(|s| !s.trim().is_empty())
+                .map(ToString::to_string)
+                .unwrap_or_else(|| today.format("%Y-%m-%d").to_string());
+            let end_date = args["end_date"]
+                .as_str()
+                .filter(|s| !s.trim().is_empty())
+                .map(ToString::to_string)
+                .unwrap_or_else(|| (today + Duration::days(14)).format("%Y-%m-%d").to_string());
             let (_, v) = call_internal(
                 router,
                 Method::POST,
@@ -385,7 +399,9 @@ async fn execute_tool(
                 bearer,
                 Some(json!({
                     "name": args["name"],
-                    "goal": args.get("goal")
+                    "goal": args.get("goal"),
+                    "start_date": start_date,
+                    "end_date": end_date
                 })),
             )
             .await?;
@@ -428,12 +444,19 @@ async fn execute_tool(
                 .ok_or_else(|| "Missing project id".to_string())?;
 
             let sprint_name = args["sprint_name"].as_str().unwrap_or("Sprint 1 - Kickoff");
+            let today = Utc::now().date_naive();
+            let start_date = today.format("%Y-%m-%d").to_string();
+            let end_date = (today + Duration::days(14)).format("%Y-%m-%d").to_string();
             let (_, sprint) = call_internal(
                 router,
                 Method::POST,
                 &format!("/projects/{project_id}/cycles"),
                 bearer,
-                Some(json!({ "name": sprint_name })),
+                Some(json!({
+                    "name": sprint_name,
+                    "start_date": start_date,
+                    "end_date": end_date
+                })),
             )
             .await?;
             let cycle_id = sprint["data"]["id"].as_str();

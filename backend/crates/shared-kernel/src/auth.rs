@@ -145,8 +145,27 @@ impl JwtService {
         role: WorkspaceRole,
         is_sandbox: bool,
     ) -> Result<String, DomainError> {
+        self.sign_with_ttl(
+            user_id,
+            email,
+            workspace_id,
+            role,
+            is_sandbox,
+            self.config.access_ttl_secs,
+        )
+    }
+
+    pub fn sign_with_ttl(
+        &self,
+        user_id: Uuid,
+        email: String,
+        workspace_id: Uuid,
+        role: WorkspaceRole,
+        is_sandbox: bool,
+        ttl_secs: i64,
+    ) -> Result<String, DomainError> {
         let now = Utc::now();
-        let exp = now + Duration::seconds(self.config.access_ttl_secs);
+        let exp = now + Duration::seconds(ttl_secs);
         let claims = JwtClaims {
             sub: user_id,
             email,

@@ -22,6 +22,7 @@ pub fn api_router(use_cases: IdentityUseCases) -> Router {
             post(handlers::reset_password_with_otp),
         )
         .route("/auth/me", get(handlers::get_me))
+        .route("/auth/mcp-token", post(handlers::create_mcp_token))
         .route("/auth/change-password", post(handlers::change_password))
         .route(
             "/workspaces",

@@ -5,7 +5,7 @@ import { Alert, AlertDescription, AlertTitle, Badge, Button, Input } from "@ethe
 import { useAuth } from "@/context/AuthContext"
 import { useBranding } from "@/context/BrandingContext"
 import { BrandLogo } from "@/components/branding/BrandLogo"
-import { ApiError, getAuthToken } from "@/lib/api"
+import { ApiError, apiRequest, getAuthToken } from "@/lib/api"
 import {
   applyColorTheme,
   getSavedColorTheme,
@@ -27,6 +27,10 @@ export function SettingsPage() {
   const [mcpEnabled, setMcpEnabled] = useState(Boolean(branding.mcp_enabled))
   const [savingMcp, setSavingMcp] = useState(false)
   const [showMcpToken, setShowMcpToken] = useState(false)
+  const [mcpExpiry, setMcpExpiry] = useState<"daily" | "weekly" | "monthly" | "never">("monthly")
+  const [generatedMcpToken, setGeneratedMcpToken] = useState<string | null>(null)
+  const [generatedMcpMeta, setGeneratedMcpMeta] = useState<string | null>(null)
+  const [generatingToken, setGeneratingToken] = useState(false)
   const [mcpTestMsg, setMcpTestMsg] = useState<string | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [savingBrand, setSavingBrand] = useState(false)
@@ -78,7 +82,7 @@ export function SettingsPage() {
   const canManage = isOwner || activeWorkspace?.role === "admin"
   const mcpEndpoint =
     typeof window !== "undefined" ? `${window.location.origin}/api/v1/mcp` : "/api/v1/mcp"
-  const ownerToken = getAuthToken() || ""
+  const ownerToken = generatedMcpToken || getAuthToken() || ""
   const mcpConfigSnippet = JSON.stringify(
     {
       mcpServers: {
@@ -121,6 +125,38 @@ export function SettingsPage() {
       })
     } finally {
       setSavingMcp(false)
+    }
+  }
+
+  const handleGenerateMcpToken = async () => {
+    setGeneratingToken(true)
+    setFeedback(null)
+    try {
+      const res = await apiRequest<{
+        token: string
+        expiry: string
+        expires_at: string | null
+      }>("/auth/mcp-token", {
+        method: "POST",
+        body: JSON.stringify({ expiry: mcpExpiry }),
+      })
+      setGeneratedMcpToken(res.token)
+      setGeneratedMcpMeta(
+        res.expires_at
+          ? `${res.expiry.toUpperCase()} (expires ${new Date(res.expires_at).toLocaleDateString()})`
+          : "NON-EXPIRED (never expires)",
+      )
+      setFeedback({
+        type: "ok",
+        text: `Generated ${res.expiry === "never" ? "non-expired" : res.expiry} Owner MCP token.`,
+      })
+    } catch (err) {
+      setFeedback({
+        type: "err",
+        text: err instanceof ApiError ? err.message : "Failed to generate MCP token.",
+      })
+    } finally {
+      setGeneratingToken(false)
     }
   }
 
@@ -600,10 +636,40 @@ export function SettingsPage() {
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-foreground">
-                  Owner Bearer Token
-                </label>
-                <div className="flex gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-xs font-medium text-foreground">
+                    Owner Bearer Token{" "}
+                    {generatedMcpMeta && (
+                      <span className="ml-1 font-normal text-primary">({generatedMcpMeta})</span>
+                    )}
+                  </label>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <select
+                    value={mcpExpiry}
+                    onChange={(e) =>
+                      setMcpExpiry(e.target.value as "daily" | "weekly" | "monthly" | "never")
+                    }
+                    aria-label="MCP Token expiration"
+                    className="h-10 rounded-xl border border-border bg-background px-2.5 text-xs text-foreground"
+                  >
+                    <option value="daily">Daily (24h)</option>
+                    <option value="weekly">Weekly (7d)</option>
+                    <option value="monthly">Monthly (30d)</option>
+                    <option value="never">Non-Expired</option>
+                  </select>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={handleGenerateMcpToken}
+                    disabled={generatingToken}
+                    className="h-10 shrink-0"
+                  >
+                    {generatingToken ? "Generating..." : "Generate Token"}
+                  </Button>
+                </div>
+                <div className="mt-1.5 flex gap-1.5">
                   <div className="relative flex-1">
                     <Input
                       readOnly

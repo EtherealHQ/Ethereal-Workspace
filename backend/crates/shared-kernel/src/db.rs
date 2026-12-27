@@ -65,6 +65,9 @@ pub async fn create_pg_pool(config: &DbConfig) -> Result<PgPool, DomainError> {
 
     PgPoolOptions::new()
         .max_connections(config.max_connections)
+        .min_connections(0)
+        .idle_timeout(Duration::from_secs(30))
+        .max_lifetime(Duration::from_secs(300))
         .acquire_timeout(Duration::from_secs(config.acquire_timeout_secs))
         .connect_with(options)
         .await
