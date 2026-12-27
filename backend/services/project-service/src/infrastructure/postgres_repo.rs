@@ -18,20 +18,6 @@ impl PostgresProjectRepository {
         Self { pool }
     }
 
-    async fn load_label_ids(&self, task_id: Uuid) -> Result<Vec<Uuid>, DomainError> {
-        let rows = sqlx::query("SELECT label_id FROM projects.task_labels WHERE task_id = $1")
-            .bind(task_id)
-            .persistent(false)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(map_sqlx_err)?;
-        let mut ids = Vec::with_capacity(rows.len());
-        for row in rows {
-            ids.push(row.try_get("label_id").map_err(map_sqlx_err)?);
-        }
-        Ok(ids)
-    }
-
     async fn sync_label_ids(&self, task_id: Uuid, label_ids: &[Uuid]) -> Result<(), DomainError> {
         sqlx::query("DELETE FROM projects.task_labels WHERE task_id = $1")
             .bind(task_id)
@@ -429,11 +415,15 @@ impl ProjectRepository for PostgresProjectRepository {
     ) -> Result<Option<Task>, DomainError> {
         let row = sqlx::query(
             r#"
-            SELECT id, workspace_id, project_id, cycle_id, identifier, title, description_md,
-                   issue_type, story_points, status, priority, position, assignee_id, assignee_name,
-                   reporter_id, due_date, completed_at, created_at, updated_at
-            FROM projects.tasks
-            WHERE workspace_id = $1 AND id = $2
+            SELECT t.id, t.workspace_id, t.project_id, t.cycle_id, t.identifier, t.title, t.description_md,
+                   t.issue_type, t.story_points, t.status, t.priority, t.position, t.assignee_id, t.assignee_name,
+                   t.reporter_id, t.due_date, t.completed_at, t.created_at, t.updated_at,
+                   COALESCE(
+                       ARRAY(SELECT tl.label_id FROM projects.task_labels tl WHERE tl.task_id = t.id),
+                       '{}'::uuid[]
+                   ) AS label_ids
+            FROM projects.tasks t
+            WHERE t.workspace_id = $1 AND t.id = $2
             "#,
         )
         .bind(workspace_id)
@@ -445,7 +435,7 @@ impl ProjectRepository for PostgresProjectRepository {
 
         match row {
             Some(r) => {
-                let labels = self.load_label_ids(task_id).await?;
+                let labels: Vec<Uuid> = r.try_get("label_ids").map_err(map_sqlx_err)?;
                 Ok(Some(row_to_task(&r, labels)?))
             }
             None => Ok(None),
@@ -469,19 +459,23 @@ impl ProjectRepository for PostgresProjectRepository {
 
         let rows = sqlx::query(
             r#"
-            SELECT id, workspace_id, project_id, cycle_id, identifier, title, description_md,
-                   issue_type, story_points, status, priority, position, assignee_id, assignee_name,
-                   reporter_id, due_date, completed_at, created_at, updated_at
-            FROM projects.tasks
-            WHERE workspace_id = $1
-              AND ($2::uuid IS NULL OR project_id = $2)
-              AND ($3::uuid IS NULL OR cycle_id = $3)
-              AND ($4::text IS NULL OR issue_type = $4)
-              AND ($5::text IS NULL OR status = $5)
-              AND ($6::text IS NULL OR priority = $6)
-              AND ($7::uuid IS NULL OR assignee_id = $7)
-              AND ($8::text IS NULL OR title ILIKE $8 OR identifier ILIKE $8 OR description_md ILIKE $8)
-            ORDER BY position ASC, created_at ASC
+            SELECT t.id, t.workspace_id, t.project_id, t.cycle_id, t.identifier, t.title, t.description_md,
+                   t.issue_type, t.story_points, t.status, t.priority, t.position, t.assignee_id, t.assignee_name,
+                   t.reporter_id, t.due_date, t.completed_at, t.created_at, t.updated_at,
+                   COALESCE(
+                       ARRAY(SELECT tl.label_id FROM projects.task_labels tl WHERE tl.task_id = t.id),
+                       '{}'::uuid[]
+                   ) AS label_ids
+            FROM projects.tasks t
+            WHERE t.workspace_id = $1
+              AND ($2::uuid IS NULL OR t.project_id = $2)
+              AND ($3::uuid IS NULL OR t.cycle_id = $3)
+              AND ($4::text IS NULL OR t.issue_type = $4)
+              AND ($5::text IS NULL OR t.status = $5)
+              AND ($6::text IS NULL OR t.priority = $6)
+              AND ($7::uuid IS NULL OR t.assignee_id = $7)
+              AND ($8::text IS NULL OR t.title ILIKE $8 OR t.identifier ILIKE $8 OR t.description_md ILIKE $8)
+            ORDER BY t.position ASC, t.created_at ASC
             "#,
         )
         .bind(workspace_id)
@@ -492,14 +486,14 @@ impl ProjectRepository for PostgresProjectRepository {
         .bind(priority_str)
         .bind(filter.assignee_id)
         .bind(search_pattern)
-        .persistent(false).fetch_all(&self.pool)
+        .persistent(false)
+        .fetch_all(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
 
         let mut tasks = Vec::with_capacity(rows.len());
         for row in &rows {
-            let task_id: Uuid = row.try_get("id").map_err(map_sqlx_err)?;
-            let labels = self.load_label_ids(task_id).await?;
+            let labels: Vec<Uuid> = row.try_get("label_ids").map_err(map_sqlx_err)?;
             if let Some(req_label) = filter.label_id {
                 if !labels.contains(&req_label) {
                     continue;

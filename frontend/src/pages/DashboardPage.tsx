@@ -91,9 +91,11 @@ export function DashboardPage() {
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [quickModal])
 
-  const { data: summary, isLoading, error } = useQuery({
+  const { data: summary, isLoading, error, refetch } = useQuery({
     queryKey: ["dashboard-summary"],
     queryFn: () => apiRequest<DashboardSummary>("/dashboard"),
+    retry: 2,
+    retryDelay: 800,
   })
 
   const { data: docs } = useQuery({
@@ -244,9 +246,20 @@ export function DashboardPage() {
             <Skeleton key={i} className="h-28 rounded-2xl" />
           ))}
         </div>
-      ) : error ? (
-        <div className="rounded-2xl border border-border bg-card p-6 text-sm text-destructive">
-          Could not load workspace telemetry. Check that the API gateway and project-service are running.
+      ) : error && !summary ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-5 text-sm text-foreground">
+            <div>
+              <p className="font-medium text-destructive">Unable to load workspace overview right now.</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                The server may be waking up or experiencing a brief network hiccup.
+              </p>
+            </div>
+            <Button size="sm" variant="outline" onClick={() => refetch()}>
+              Retry
+            </Button>
+          </div>
+          <ShortcutsBar mode="grid" />
         </div>
       ) : (
         <>
