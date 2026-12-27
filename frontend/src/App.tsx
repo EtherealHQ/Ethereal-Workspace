@@ -13,15 +13,55 @@ import { TeamPage } from "@/pages/TeamPage"
 import { ProfilePage } from "@/pages/ProfilePage"
 import { SettingsPage } from "@/pages/SettingsPage"
 
+const CACHE_KEY = "ethereal.query.cache.v1"
+const CACHE_TTL_MS = 1000 * 60 * 15 // 15 minutes
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: 1,
-      staleTime: 10_000,
-      refetchOnWindowFocus: true,
+      staleTime: 60_000, // 1 min fresh cache (prevents redundant DB round-trips)
+      gcTime: 1000 * 60 * 30, // keep in memory for 30 min
+      refetchOnWindowFocus: false, // avoid refetch storms on tab switch / mobile resume
       refetchOnReconnect: true,
     },
   },
+})
+
+// Instant Stale-While-Revalidate Hydration from localStorage (0ms initial paint on refresh!)
+try {
+  const raw = localStorage.getItem(CACHE_KEY)
+  if (raw) {
+    const parsed = JSON.parse(raw) as {
+      savedAt: number
+      entries: Array<{ key: unknown[]; data: unknown }>
+    }
+    if (Date.now() - parsed.savedAt < CACHE_TTL_MS && Array.isArray(parsed.entries)) {
+      for (const entry of parsed.entries) {
+        queryClient.setQueryData(entry.key, entry.data)
+      }
+    }
+  }
+} catch {
+  // Ignore corrupted cache
+}
+
+let persistTimer: number | null = null
+queryClient.getQueryCache().subscribe(() => {
+  if (persistTimer) window.clearTimeout(persistTimer)
+  persistTimer = window.setTimeout(() => {
+    try {
+      const entries = queryClient
+        .getQueryCache()
+        .getAll()
+        .filter((q) => q.state.status === "success" && q.state.data !== undefined)
+        .slice(0, 40)
+        .map((q) => ({ key: [...q.queryKey], data: q.state.data }))
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), entries }))
+    } catch {
+      // Ignore quota errors
+    }
+  }, 400)
 })
 
 function ProtectedRoutes() {
