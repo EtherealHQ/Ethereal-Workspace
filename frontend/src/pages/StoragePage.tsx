@@ -321,15 +321,14 @@ export function StoragePage() {
         </div>
       </div>
 
-      {/* CDN Status Notice if SUPABASE_SERVICE_ROLE_KEY not yet set */}
+      {/* Cloud storage connection status */}
       {storageStatus && !storageStatus.configured && (
         <Alert>
           <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-          <AlertTitle>Supabase Storage CDN key required for file uploads</AlertTitle>
+          <AlertTitle>File storage is not connected yet</AlertTitle>
           <AlertDescription>
-            Add <code className="font-mono text-xs">SUPABASE_SERVICE_ROLE_KEY</code> in Vercel
-            Environment Variables to enable live CDN uploads (Encrypted Secrets in Internal Vault
-            already work immediately).
+            Contact your workspace administrator to finish connecting cloud file storage. Encrypted
+            Secrets in the Internal Vault are ready to use.
           </AlertDescription>
         </Alert>
       )}

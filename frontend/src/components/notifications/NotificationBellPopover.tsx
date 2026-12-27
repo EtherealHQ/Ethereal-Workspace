@@ -174,8 +174,7 @@ export function NotificationBellPopover() {
             )}
 
             <div className="border-t border-border bg-muted/40 px-4 py-2 text-[10px] text-muted-foreground">
-              Set <code className="font-mono">RESEND_API_KEY</code> in .env for live SMTP/Resend
-              email delivery.
+              Workspace alerts are synced with teammate email notifications.
             </div>
           </div>
         </>
