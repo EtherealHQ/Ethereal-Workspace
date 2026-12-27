@@ -4,14 +4,16 @@ const API_BASE =
 const TOKEN_KEY = "ethereal.auth.token"
 
 export function getAuthToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY)
+  return sessionStorage.getItem(TOKEN_KEY)
 }
 
 export function setAuthToken(token: string | null) {
+  // Always clear any legacy localStorage token so closing Chrome logs out cleanly.
+  localStorage.removeItem(TOKEN_KEY)
   if (token) {
-    localStorage.setItem(TOKEN_KEY, token)
+    sessionStorage.setItem(TOKEN_KEY, token)
   } else {
-    localStorage.removeItem(TOKEN_KEY)
+    sessionStorage.removeItem(TOKEN_KEY)
   }
 }
 

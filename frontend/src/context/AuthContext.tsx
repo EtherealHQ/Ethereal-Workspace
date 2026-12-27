@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { ApiError, apiRequest, getAuthToken, setAuthToken } from "@/lib/api"
 import { seedSandboxWorkspace } from "@/lib/sandboxSeed"
 import type { AuthResponse, UserDto, WorkspaceSummaryDto } from "@/lib/types"
@@ -51,7 +52,7 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 
 function loadStoredSession(): AuthSession | null {
   try {
-    const raw = localStorage.getItem(SESSION_KEY)
+    const raw = sessionStorage.getItem(SESSION_KEY)
     return raw ? (JSON.parse(raw) as AuthSession) : null
   } catch {
     return null
@@ -59,9 +60,10 @@ function loadStoredSession(): AuthSession | null {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient()
   const [session, setSession] = useState<AuthSession | null>(() => loadStoredSession())
-  // Optimistic instant boot: if we already have a stored session + token, render immediately
-  // and revalidate /auth/me silently in the background!
+  // Optimistic instant boot within the active browser session: survives page refresh,
+  // but closing Chrome clears sessionStorage so the user must sign in again.
   const [isLoading, setIsLoading] = useState<boolean>(
     () => Boolean(getAuthToken()) && !loadStoredSession(),
   )
@@ -73,16 +75,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       activeWorkspace: res.active_workspace,
       workspaces: res.workspaces,
     }
-    localStorage.setItem(SESSION_KEY, JSON.stringify(next))
+    localStorage.removeItem(SESSION_KEY)
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(next))
     setSession(next)
   }, [])
 
   const logout = useCallback(() => {
     setAuthToken(null)
+    sessionStorage.removeItem(SESSION_KEY)
+    sessionStorage.removeItem("ethereal.query.cache.v2")
     localStorage.removeItem(SESSION_KEY)
     localStorage.removeItem("ethereal.query.cache.v1")
+    queryClient.clear()
     setSession(null)
-  }, [])
+  }, [queryClient])
 
   useEffect(() => {
     const token = getAuthToken()
@@ -107,7 +113,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           activeWorkspace: active,
           workspaces: me.workspaces,
         }
-        localStorage.setItem(SESSION_KEY, JSON.stringify(next))
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(next))
         setSession(next)
       })
       .catch((err) => {
@@ -197,7 +203,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSession((prev) => {
         if (!prev) return prev
         const next = { ...prev, workspaces: [...prev.workspaces, ws] }
-        localStorage.setItem(SESSION_KEY, JSON.stringify(next))
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(next))
         return next
       })
       return ws
@@ -218,7 +224,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSession((prev) => {
         if (!prev) return prev
         const next = { ...prev, user: updatedUser }
-        localStorage.setItem(SESSION_KEY, JSON.stringify(next))
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(next))
         return next
       })
     },

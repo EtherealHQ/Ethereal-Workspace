@@ -5,6 +5,15 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.12.2] - 2026-12-28
+
+### Added
+- **Daily Supabase Keep-Alive Cron (`vercel-adapter/src/lib.rs`, `vercel.json`)**: Added `GET /api/v1/cron/keepalive` running `SELECT 1` via `check_pg_health`, scheduled daily at `08:00 UTC` via Vercel Cron so Supabase Free Tier never pauses from inactivity.
+
+### Fixed
+- **Browser-Close Logout & Clean Cache Invalidation (`AuthContext.tsx`, `api.ts`, `App.tsx`)**: Switched auth tokens, session metadata, and React Query SWR cache to `sessionStorage` so refreshing the page stays signed in while closing Chrome or clicking Logout completely wipes session & cached data (and excluded `storage-status` and `vault-secrets` from persistence).
+- **Zero-Stale HTML Caching (`vercel.json`)**: Added `Cache-Control: no-cache, no-store, must-revalidate` for SPA HTML routes and `Cache-Control: no-store` for `/api/*` so new deployments appear immediately on refresh.
+
 ## [1.12.1] - 2026-12-28
 
 ### Fixed
