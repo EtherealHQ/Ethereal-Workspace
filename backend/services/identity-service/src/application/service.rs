@@ -1,9 +1,9 @@
 use crate::application::dto::{
-    AuthResponse, ChangePasswordInput, CreateCustomRoleInput, CreateMcpTokenInput,
-    CreateWorkspaceInput, InitialSetupInput, InviteMemberInput, LoginInput, McpTokenResponse,
-    MeResponse, OtpRequestedResponse, RegisterInput, RequestOtpInput, ResetPasswordWithOtpInput,
-    SwitchWorkspaceInput, UpdateBrandingInput, UpdateCustomRoleInput, UpdateMemberRoleInput,
-    UserDto, WorkspaceSummaryDto,
+    AdminResetPasswordInput, AuthResponse, ChangePasswordInput, CreateCustomRoleInput,
+    CreateMcpTokenInput, CreateWorkspaceInput, InitialSetupInput, InviteMemberInput, LoginInput,
+    McpTokenResponse, MeResponse, OtpRequestedResponse, RegisterInput, RequestOtpInput,
+    ResetPasswordWithOtpInput, SwitchWorkspaceInput, UpdateBrandingInput, UpdateCustomRoleInput,
+    UpdateMemberRoleInput, UserDto, WorkspaceSummaryDto,
 };
 use crate::domain::{
     entities::{
@@ -372,7 +372,28 @@ impl IdentityUseCases {
         let now = Utc::now();
 
         let target_user = match self.repo.find_user_by_email(&email).await? {
-            Some(existing) => existing,
+            Some(existing) => {
+                // If an admin provides a new default password when re-adding a user who has
+                // no active workspaces, update their temporary password so they can sign in!
+                if let Some(raw_pw) = input
+                    .password
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| s.len() >= 8)
+                {
+                    let existing_ws = self.repo.list_workspaces_for_user(existing.id).await?;
+                    if existing_ws.is_empty() {
+                        let next_hash = self.hasher.hash_password(raw_pw)?;
+                        self.repo
+                            .update_user_password(existing.id, next_hash, !ctx.is_sandbox)
+                            .await?
+                    } else {
+                        existing
+                    }
+                } else {
+                    existing
+                }
+            }
             None => {
                 let default_name = input
                     .full_name
@@ -570,6 +591,59 @@ impl IdentityUseCases {
         self.repo
             .delete_membership(workspace_id, target_user_id)
             .await
+    }
+
+    pub async fn admin_reset_member_password(
+        &self,
+        ctx: &RequestContext,
+        workspace_id: Uuid,
+        target_user_id: Uuid,
+        input: AdminResetPasswordInput,
+    ) -> Result<UserDto, DomainError> {
+        let actor = self.ensure_member(workspace_id, ctx.user_id).await?;
+        if !actor.role.can_manage_members() {
+            return Err(DomainError::Forbidden(
+                "Only workspace owners or admins can reset member passwords".into(),
+            ));
+        }
+        let new_pw = input.new_password.trim();
+        if new_pw.len() < 8 {
+            return Err(DomainError::Validation(
+                "Temporary password must be at least 8 characters".into(),
+            ));
+        }
+        let target_membership = self
+            .repo
+            .find_membership(workspace_id, target_user_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("Member not found in workspace".into()))?;
+        if target_membership.role == WorkspaceRole::Owner && actor.role != WorkspaceRole::Owner {
+            return Err(DomainError::Forbidden(
+                "Only an owner can reset another owner's password".into(),
+            ));
+        }
+
+        let next_hash = self.hasher.hash_password(new_pw)?;
+        let updated = self
+            .repo
+            .update_user_password(target_user_id, next_hash, true)
+            .await?;
+
+        let email_svc = EmailService::from_env();
+        let _ = email_svc
+            .send(EmailMessage {
+                workspace_id,
+                to: updated.email.clone(),
+                subject: "Your workspace password has been reset by an administrator".into(),
+                body_text: format!(
+                    "Hi {},\n\n{} reset your workspace password. Sign in with the temporary password provided by your administrator and update it on first login.",
+                    updated.full_name, ctx.email
+                ),
+                event_type: "password_reset_admin".into(),
+            })
+            .await;
+
+        Ok(UserDto::from(updated))
     }
 
     pub async fn request_email_otp(

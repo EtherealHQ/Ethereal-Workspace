@@ -1,9 +1,10 @@
 use crate::application::{
-    AuthResponse, ChangePasswordInput, CreateCustomRoleInput, CreateMcpTokenInput,
-    CreateWorkspaceInput, IdentityUseCases, InitialSetupInput, InviteMemberInput, LoginInput,
-    McpTokenResponse, MeResponse, OtpRequestedResponse, RegisterInput, RequestOtpInput,
-    ResetPasswordWithOtpInput, SwitchWorkspaceInput, UpdateBrandingInput, UpdateCustomRoleInput,
-    UpdateMemberRoleInput, UserDto, WorkspaceSummaryDto,
+    AdminResetPasswordInput, AuthResponse, ChangePasswordInput, CreateCustomRoleInput,
+    CreateMcpTokenInput, CreateWorkspaceInput, IdentityUseCases, InitialSetupInput,
+    InviteMemberInput, LoginInput, McpTokenResponse, MeResponse, OtpRequestedResponse,
+    RegisterInput, RequestOtpInput, ResetPasswordWithOtpInput, SwitchWorkspaceInput,
+    UpdateBrandingInput, UpdateCustomRoleInput, UpdateMemberRoleInput, UserDto,
+    WorkspaceSummaryDto,
 };
 use crate::domain::{CustomRole, InstanceBranding, MemberView, Membership};
 use crate::presentation::extractors::AuthContext;
@@ -122,6 +123,18 @@ pub async fn remove_member(
     Ok(Json(
         ApiResponse::ok(json!({ "removed": true })).with_request_id(ctx.request_id),
     ))
+}
+
+pub async fn admin_reset_member_password(
+    State(uc): State<IdentityUseCases>,
+    AuthContext(ctx): AuthContext,
+    Path((workspace_id, user_id)): Path<(Uuid, Uuid)>,
+    Json(input): Json<AdminResetPasswordInput>,
+) -> Result<Json<ApiResponse<UserDto>>, DomainError> {
+    let res = uc
+        .admin_reset_member_password(&ctx, workspace_id, user_id, input)
+        .await?;
+    Ok(Json(ApiResponse::ok(res).with_request_id(ctx.request_id)))
 }
 
 pub async fn get_branding(
