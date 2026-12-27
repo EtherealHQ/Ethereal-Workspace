@@ -1,7 +1,11 @@
 # Rust
+/target/
 /backend/target/
 **/*.rs.bk
 *.pdb
+
+# Vercel
+.vercel
 
 # Node / Frontend
 /frontend/node_modules/

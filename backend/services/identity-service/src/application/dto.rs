@@ -105,3 +105,27 @@ pub struct MeResponse {
     pub active_role: WorkspaceRole,
     pub workspaces: Vec<WorkspaceSummaryDto>,
 }
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UpdateBrandingInput {
+    pub app_name: Option<String>,
+    pub tagline: Option<String>,
+    pub login_logo_url: Option<String>,
+    pub console_logo_url: Option<String>,
+    pub default_theme: Option<String>,
+    pub sandbox_enabled: Option<bool>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct InitialSetupInput {
+    pub app_name: String,
+    pub tagline: Option<String>,
+    pub login_logo_url: Option<String>,
+    pub console_logo_url: Option<String>,
+    pub default_theme: Option<String>,
+    pub sandbox_enabled: Option<bool>,
+    pub admin_email: String,
+    pub admin_full_name: String,
+    pub admin_password: String,
+    pub workspace_name: Option<String>,
+}

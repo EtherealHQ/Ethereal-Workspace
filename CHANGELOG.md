@@ -5,6 +5,16 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-27
+
+### Added
+- **White-Label Instance Branding & First-Run Setup Wizard (`identity-service`, `BrandingContext.tsx`)**:
+  - Append-only SQL migration `20260101000003_instance_branding.sql` (`identity.instance_settings`) storing customizable `app_name`, `tagline`, `login_logo_url`, `console_logo_url`, `default_theme`, `sandbox_enabled`, and `setup_completed`, with ENV variable fallbacks (`APP_NAME`, `APP_LOGO_URL`, `APP_LOGIN_LOGO_URL`, `APP_CONSOLE_LOGO_URL`, `DEFAULT_THEME`, `ENABLE_SANDBOX_MODE`).
+  - Public `GET /api/v1/branding` & one-time `POST /api/v1/branding/setup` endpoints plus Owner/Admin `PATCH /api/v1/branding/settings`.
+  - **Login Page Logo Placeholder** & **Customizable Console Sidebar Logo** (`BrandLogo.tsx`) supporting direct URLs or local image uploads (PNG/SVG/JPG/WebP) in both the First-Run Setup Wizard (`LoginPage.tsx`) and **Settings -> White-Label Branding & Logos** (`SettingsPage.tsx`).
+- **Native Vercel Rust Serverless Runtime (`Cargo.toml`, `api/index.rs`, `vercel.json`)**:
+  - Added native `vercel_runtime` (`axum` feature + `VercelLayer`) serverless entrypoint composing `vercel-adapter` with Supabase PostgreSQL pool support and zero-config `/api/(.*)` routing.
+
 ## [1.3.0] - 2026-12-26
 
 ### Added

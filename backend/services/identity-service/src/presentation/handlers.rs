@@ -1,8 +1,9 @@
 use crate::application::{
-    AuthResponse, CreateWorkspaceInput, IdentityUseCases, InviteMemberInput, LoginInput,
-    MeResponse, RegisterInput, SwitchWorkspaceInput, UpdateMemberRoleInput, WorkspaceSummaryDto,
+    AuthResponse, CreateWorkspaceInput, IdentityUseCases, InitialSetupInput, InviteMemberInput,
+    LoginInput, MeResponse, RegisterInput, SwitchWorkspaceInput, UpdateBrandingInput,
+    UpdateMemberRoleInput, WorkspaceSummaryDto,
 };
-use crate::domain::{MemberView, Membership};
+use crate::domain::{InstanceBranding, MemberView, Membership};
 use crate::presentation::extractors::AuthContext;
 use axum::{
     extract::{Path, State},
@@ -119,4 +120,28 @@ pub async fn remove_member(
     Ok(Json(
         ApiResponse::ok(json!({ "removed": true })).with_request_id(ctx.request_id),
     ))
+}
+
+pub async fn get_branding(
+    State(uc): State<IdentityUseCases>,
+) -> Result<Json<ApiResponse<InstanceBranding>>, DomainError> {
+    let res = uc.get_branding().await?;
+    Ok(Json(ApiResponse::ok(res)))
+}
+
+pub async fn update_branding(
+    State(uc): State<IdentityUseCases>,
+    AuthContext(ctx): AuthContext,
+    Json(input): Json<UpdateBrandingInput>,
+) -> Result<Json<ApiResponse<InstanceBranding>>, DomainError> {
+    let res = uc.update_branding(&ctx, input).await?;
+    Ok(Json(ApiResponse::ok(res).with_request_id(ctx.request_id)))
+}
+
+pub async fn complete_initial_setup(
+    State(uc): State<IdentityUseCases>,
+    Json(input): Json<InitialSetupInput>,
+) -> Result<impl IntoResponse, DomainError> {
+    let res = uc.complete_initial_setup(input).await?;
+    Ok(ApiResponse::ok(res).into_status_response(StatusCode::CREATED))
 }

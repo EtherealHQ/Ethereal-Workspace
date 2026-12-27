@@ -1,9 +1,10 @@
 use crate::application::dto::{
-    AuthResponse, CreateWorkspaceInput, InviteMemberInput, LoginInput, MeResponse, RegisterInput,
-    SwitchWorkspaceInput, UpdateMemberRoleInput, UserDto, WorkspaceSummaryDto,
+    AuthResponse, CreateWorkspaceInput, InitialSetupInput, InviteMemberInput, LoginInput,
+    MeResponse, RegisterInput, SwitchWorkspaceInput, UpdateBrandingInput, UpdateMemberRoleInput,
+    UserDto, WorkspaceSummaryDto,
 };
 use crate::domain::{
-    entities::{slugify, MemberView, Membership, User, Workspace},
+    entities::{slugify, InstanceBranding, MemberView, Membership, User, Workspace},
     repositories::{IdentityRepository, PasswordHasher},
 };
 use chrono::Utc;
@@ -522,6 +523,130 @@ impl IdentityUseCases {
             .await
     }
 
+    pub async fn get_branding(&self) -> Result<InstanceBranding, DomainError> {
+        if let Some(saved) = self.repo.get_branding().await? {
+            return Ok(saved);
+        }
+        let mut fallback = InstanceBranding::from_env();
+        fallback.setup_completed = self.repo.has_real_users().await?;
+        Ok(fallback)
+    }
+
+    pub async fn update_branding(
+        &self,
+        ctx: &RequestContext,
+        input: UpdateBrandingInput,
+    ) -> Result<InstanceBranding, DomainError> {
+        if !ctx.role.can_manage_members() {
+            return Err(DomainError::Forbidden(
+                "Only workspace owners or admins can update instance branding".into(),
+            ));
+        }
+
+        let mut current = self.get_branding().await?;
+        if let Some(name) = input.app_name {
+            let trimmed = name.trim();
+            if trimmed.is_empty() || trimmed.len() > 80 {
+                return Err(DomainError::Validation(
+                    "Brand name must be between 1 and 80 characters".into(),
+                ));
+            }
+            current.app_name = trimmed.to_string();
+        }
+        if let Some(tagline) = input.tagline {
+            let trimmed = tagline.trim();
+            if trimmed.len() > 200 {
+                return Err(DomainError::Validation(
+                    "Tagline must be 200 characters or fewer".into(),
+                ));
+            }
+            current.tagline = trimmed.to_string();
+        }
+        if let Some(url) = input.login_logo_url {
+            current.login_logo_url = normalize_logo_url(&url)?;
+        }
+        if let Some(url) = input.console_logo_url {
+            current.console_logo_url = normalize_logo_url(&url)?;
+        }
+        if let Some(theme) = input.default_theme {
+            let trimmed = theme.trim();
+            if !trimmed.is_empty() && trimmed.len() <= 80 {
+                current.default_theme = trimmed.to_string();
+            }
+        }
+        if let Some(sandbox_enabled) = input.sandbox_enabled {
+            current.sandbox_enabled = sandbox_enabled;
+        }
+        current.setup_completed = true;
+        current.updated_at = Utc::now();
+
+        self.repo.save_branding(current).await
+    }
+
+    pub async fn complete_initial_setup(
+        &self,
+        input: InitialSetupInput,
+    ) -> Result<AuthResponse, DomainError> {
+        let current = self.get_branding().await?;
+        if current.setup_completed || self.repo.has_real_users().await? {
+            return Err(DomainError::Conflict(
+                "Instance setup has already been completed".into(),
+            ));
+        }
+
+        let app_name = input.app_name.trim();
+        if app_name.is_empty() || app_name.len() > 80 {
+            return Err(DomainError::Validation(
+                "Brand name must be between 1 and 80 characters".into(),
+            ));
+        }
+
+        let login_logo_url = match input.login_logo_url {
+            Some(ref u) => normalize_logo_url(u)?,
+            None => current.login_logo_url.clone(),
+        };
+        let console_logo_url = match input.console_logo_url {
+            Some(ref u) => normalize_logo_url(u)?,
+            None => login_logo_url
+                .clone()
+                .or_else(|| current.console_logo_url.clone()),
+        };
+
+        let auth = self
+            .register(RegisterInput {
+                email: input.admin_email,
+                full_name: input.admin_full_name,
+                password: input.admin_password,
+                workspace_name: input
+                    .workspace_name
+                    .filter(|s| !s.trim().is_empty())
+                    .or_else(|| Some(app_name.to_string())),
+            })
+            .await?;
+
+        let branding = InstanceBranding {
+            app_name: app_name.to_string(),
+            tagline: input
+                .tagline
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or(current.tagline),
+            login_logo_url,
+            console_logo_url,
+            default_theme: input
+                .default_theme
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or(current.default_theme),
+            sandbox_enabled: input.sandbox_enabled.unwrap_or(current.sandbox_enabled),
+            setup_completed: true,
+            updated_at: Utc::now(),
+        };
+        let _ = self.repo.save_branding(branding).await?;
+
+        Ok(auth)
+    }
+
     async fn ensure_member(
         &self,
         workspace_id: Uuid,
@@ -585,4 +710,27 @@ fn normalize_email(raw: &str) -> Result<String, DomainError> {
         ));
     }
     Ok(trimmed)
+}
+
+fn normalize_logo_url(raw: &str) -> Result<Option<String>, DomainError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed.len() > 262_144 {
+        return Err(DomainError::Validation(
+            "Logo image/URL exceeds maximum 256 KB size".into(),
+        ));
+    }
+    if trimmed.starts_with("https://")
+        || trimmed.starts_with("http://")
+        || trimmed.starts_with('/')
+        || trimmed.starts_with("data:image/")
+    {
+        Ok(Some(trimmed.to_string()))
+    } else {
+        Err(DomainError::Validation(
+            "Logo must be an https://, http://, relative /, or data:image/ URL".into(),
+        ))
+    }
 }

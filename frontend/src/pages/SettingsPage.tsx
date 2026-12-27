@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react"
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Check, Plus, Search, Trash2, UserPlus } from "lucide-react"
+import { Check, Palette, Plus, Search, Trash2, Upload, UserPlus } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle, Badge, Button, Input } from "@etherealui/react"
 import { useAuth } from "@/context/AuthContext"
+import { useBranding } from "@/context/BrandingContext"
+import { BrandLogo } from "@/components/branding/BrandLogo"
 import { apiRequest, ApiError } from "@/lib/api"
 import type { MemberView, WorkspaceRole } from "@/lib/types"
 import {
@@ -16,7 +18,23 @@ import {
 
 export function SettingsPage() {
   const { activeWorkspace, user, createWorkspace, switchWorkspace } = useAuth()
+  const { branding, updateBranding } = useBranding()
   const queryClient = useQueryClient()
+
+  const [brandName, setBrandName] = useState(branding.app_name)
+  const [brandTagline, setBrandTagline] = useState(branding.tagline)
+  const [loginLogoUrl, setLoginLogoUrl] = useState(branding.login_logo_url || "")
+  const [consoleLogoUrl, setConsoleLogoUrl] = useState(branding.console_logo_url || "")
+  const [sandboxEnabled, setSandboxEnabled] = useState(branding.sandbox_enabled)
+  const [savingBrand, setSavingBrand] = useState(false)
+
+  useEffect(() => {
+    setBrandName(branding.app_name)
+    setBrandTagline(branding.tagline)
+    setLoginLogoUrl(branding.login_logo_url || "")
+    setConsoleLogoUrl(branding.console_logo_url || "")
+    setSandboxEnabled(branding.sandbox_enabled)
+  }, [branding])
 
   const [newWsName, setNewWsName] = useState("")
   const [inviteEmail, setInviteEmail] = useState("")
@@ -137,6 +155,51 @@ export function SettingsPage() {
         type: "err",
         text: err instanceof ApiError ? err.message : "Failed to create workspace.",
       })
+    }
+  }
+
+  const handleLogoFileUpload =
+    (target: "login" | "console") => (e: ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0]
+      if (!file) return
+      if (!file.type.startsWith("image/")) {
+        setFeedback({ type: "err", text: "Please select an image file (PNG, SVG, JPG, WebP)." })
+        return
+      }
+      if (file.size > 180_000) {
+        setFeedback({ type: "err", text: "Logo image must be smaller than 180 KB." })
+        return
+      }
+      const reader = new FileReader()
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          if (target === "login") setLoginLogoUrl(reader.result)
+          else setConsoleLogoUrl(reader.result)
+        }
+      }
+      reader.readAsDataURL(file)
+    }
+
+  const handleSaveBranding = async (e: FormEvent) => {
+    e.preventDefault()
+    setFeedback(null)
+    setSavingBrand(true)
+    try {
+      await updateBranding({
+        app_name: brandName.trim(),
+        tagline: brandTagline.trim(),
+        login_logo_url: loginLogoUrl.trim(),
+        console_logo_url: consoleLogoUrl.trim(),
+        sandbox_enabled: sandboxEnabled,
+      })
+      setFeedback({ type: "ok", text: "White-label branding & console logo updated." })
+    } catch (err) {
+      setFeedback({
+        type: "err",
+        text: err instanceof ApiError ? err.message : "Failed to save branding settings.",
+      })
+    } finally {
+      setSavingBrand(false)
     }
   }
 
@@ -416,6 +479,170 @@ export function SettingsPage() {
             </div>
           ))}
         </div>
+      </section>
+
+      {/* White-Label Branding & Custom Logos */}
+      <section className="rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-semibold text-card-foreground">
+              <Palette className="h-4 w-4 text-primary" aria-hidden="true" />
+              <span>White-Label Branding & Logos</span>
+            </h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Customize your instance name, Login logo, and Console sidebar logo without editing source code.
+            </p>
+          </div>
+          {!canManage && <Badge variant="outline">Owner / Admin only</Badge>}
+        </div>
+
+        <form onSubmit={handleSaveBranding} className="mt-4 space-y-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="brand-name-input" className="block text-xs font-medium text-foreground">
+                Brand / Instance Name
+              </label>
+              <Input
+                id="brand-name-input"
+                value={brandName}
+                onChange={(e) => setBrandName(e.target.value)}
+                disabled={!canManage}
+                placeholder="Serahin Workspace"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="brand-tagline-input" className="block text-xs font-medium text-foreground">
+                Login Tagline
+              </label>
+              <Input
+                id="brand-tagline-input"
+                value={brandTagline}
+                onChange={(e) => setBrandTagline(e.target.value)}
+                disabled={!canManage}
+                placeholder="All-in-one team workspace"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-2 rounded-xl border border-border bg-background/60 p-3.5">
+              <div className="flex items-center justify-between">
+                <label htmlFor="login-logo-input" className="text-xs font-medium text-foreground">
+                  Login Page Logo
+                </label>
+                {canManage && loginLogoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setLoginLogoUrl("")}
+                    className="text-[11px] text-muted-foreground hover:text-destructive"
+                  >
+                    Reset placeholder
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center justify-center py-2">
+                <BrandLogo
+                  variant="login"
+                  overrideUrl={loginLogoUrl || null}
+                  overrideName={brandName}
+                />
+              </div>
+              <div className="flex gap-1.5">
+                <Input
+                  id="login-logo-input"
+                  value={loginLogoUrl}
+                  onChange={(e) => setLoginLogoUrl(e.target.value)}
+                  disabled={!canManage}
+                  placeholder="https://.../login-logo.svg or upload"
+                  className="text-xs"
+                />
+                {canManage && (
+                  <label
+                    title="Upload login logo"
+                    className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <Upload className="h-4 w-4" aria-hidden="true" />
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleLogoFileUpload("login")}
+                      className="sr-only"
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-border bg-background/60 p-3.5">
+              <div className="flex items-center justify-between">
+                <label htmlFor="console-logo-input" className="text-xs font-medium text-foreground">
+                  Console / Sidebar Logo
+                </label>
+                {canManage && consoleLogoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setConsoleLogoUrl("")}
+                    className="text-[11px] text-muted-foreground hover:text-destructive"
+                  >
+                    Use default
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center justify-center gap-2.5 py-4">
+                <BrandLogo
+                  variant="console"
+                  size="lg"
+                  overrideUrl={consoleLogoUrl || loginLogoUrl || null}
+                  overrideName={brandName}
+                />
+                <span className="text-sm font-semibold text-foreground">{brandName || "Workspace"}</span>
+              </div>
+              <div className="flex gap-1.5">
+                <Input
+                  id="console-logo-input"
+                  value={consoleLogoUrl}
+                  onChange={(e) => setConsoleLogoUrl(e.target.value)}
+                  disabled={!canManage}
+                  placeholder="https://.../console-icon.svg or upload"
+                  className="text-xs"
+                />
+                {canManage && (
+                  <label
+                    title="Upload console logo"
+                    className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <Upload className="h-4 w-4" aria-hidden="true" />
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleLogoFileUpload("console")}
+                      className="sr-only"
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <label className="inline-flex items-center gap-2 text-xs text-foreground">
+              <input
+                type="checkbox"
+                checked={sandboxEnabled}
+                onChange={(e) => setSandboxEnabled(e.target.checked)}
+                disabled={!canManage}
+                className="h-4 w-4 rounded border-border accent-primary"
+              />
+              <span>Allow public one-click Sandbox Mode on Login page</span>
+            </label>
+
+            {canManage && (
+              <Button type="submit" variant="primary" size="sm" disabled={savingBrand}>
+                {savingBrand ? "Saving..." : "Save Branding"}
+              </Button>
+            )}
+          </div>
+        </form>
       </section>
     </div>
   )
