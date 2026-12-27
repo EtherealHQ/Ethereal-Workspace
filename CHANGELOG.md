@@ -5,6 +5,19 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-27
+
+### Added
+- **Safety & Micro-Interaction Layer (`ConfirmDialog.tsx`, `ToastContext.tsx`)**:
+  - Reusable Confirmation Dialogs (with zero solid-backdrop bug and `Escape` key support) guarding all destructive actions: removing Team members, deleting Custom Roles, deleting Kanban Issues, deleting Team Wiki Docs, completing Sprints, and Bulk Issue Delete.
+  - Global bottom-right Toast notification system (`success`, `error`, `info`) with auto-dismiss.
+- **Jira Power-User Upgrades (`ProjectBoardPage.tsx`)**:
+  - **Kanban Swimlanes**: Group active Kanban boards horizontally by **Assignee**, **Priority**, or **Issue Type** with per-lane issue count and story point totals.
+  - **Bulk Multi-Select Actions**: Select multiple issues in the Issues Navigator List to bulk-move Status, set Priority, or Delete with confirmation.
+- **Enterprise Team & Notion Polish (`TeamPage.tsx`, `DocsPage.tsx`)**:
+  - **Edit Custom Role** inline in `/team` (update role name, description, and SoD permissions without recreating).
+  - **Page Lock / Unlock** in Team Wiki Docs (`DocsPage.tsx`) to protect finalized PRDs from accidental edits.
+
 ## [1.8.0] - 2026-12-27
 
 ### Added
