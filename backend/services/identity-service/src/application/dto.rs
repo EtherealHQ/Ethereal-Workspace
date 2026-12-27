@@ -48,6 +48,28 @@ pub struct UpdateMemberRoleInput {
 pub struct ChangePasswordInput {
     pub current_password: String,
     pub new_password: String,
+    pub otp_code: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct RequestOtpInput {
+    pub email: String,
+    pub purpose: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ResetPasswordWithOtpInput {
+    pub email: String,
+    pub otp_code: String,
+    pub new_password: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct OtpRequestedResponse {
+    pub sent: bool,
+    pub expires_in_secs: u64,
+    pub delivery_provider: String,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
