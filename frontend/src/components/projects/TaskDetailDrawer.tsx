@@ -14,6 +14,8 @@ import {
 } from "lucide-react"
 import { Badge, Button, Input } from "@etherealui/react"
 import { useAuth } from "@/context/AuthContext"
+import { useToast } from "@/context/ToastContext"
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog"
 import { apiRequest } from "@/lib/api"
 import { MarkdownPreview } from "@/lib/markdown"
 import type {
@@ -49,7 +51,9 @@ const PRIORITY_OPTIONS: Array<{ value: TaskPriority; label: string }> = [
 
 export function TaskDetailDrawer({ taskId, projectId, onClose }: TaskDetailDrawerProps) {
   const { activeWorkspace } = useAuth()
+  const { toast } = useToast()
   const queryClient = useQueryClient()
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const [title, setTitle] = useState("")
   const [description, setDescription] = useState("")
   const [assigneeName, setAssigneeName] = useState("")
@@ -125,6 +129,12 @@ export function TaskDetailDrawer({ taskId, projectId, onClose }: TaskDetailDrawe
   const deleteTaskMutation = useMutation({
     mutationFn: () => apiRequest(`/tasks/${taskId}`, { method: "DELETE" }),
     onSuccess: () => {
+      setConfirmDeleteOpen(false)
+      toast({
+        title: "Issue deleted",
+        description: `${detail?.task.identifier || "Issue"} was permanently removed.`,
+        variant: "success",
+      })
       invalidateAll()
       onClose()
     },
@@ -261,7 +271,7 @@ export function TaskDetailDrawer({ taskId, projectId, onClose }: TaskDetailDrawe
           </button>
           <button
             type="button"
-            onClick={() => deleteTaskMutation.mutate()}
+            onClick={() => setConfirmDeleteOpen(true)}
             aria-label="Delete task"
             title="Delete task"
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive"
@@ -717,6 +727,15 @@ export function TaskDetailDrawer({ taskId, projectId, onClose }: TaskDetailDrawe
           </>
         )}
       </div>
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title={`Delete ${detail?.task.identifier || "issue"}?`}
+        description={`"${detail?.task.title || "This issue"}" along with its subtasks and comments will be permanently deleted.`}
+        confirmLabel="Delete Issue"
+        loading={deleteTaskMutation.isPending}
+        onCancel={() => setConfirmDeleteOpen(false)}
+        onConfirm={() => deleteTaskMutation.mutate()}
+      />
     </aside>
   )
 }
