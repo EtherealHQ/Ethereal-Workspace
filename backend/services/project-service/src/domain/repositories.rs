@@ -1,5 +1,6 @@
 use crate::domain::entities::{
-    ActivityItem, Comment, Cycle, Label, Project, Shortcut, Subtask, Task, TaskFilter,
+    ActivityItem, Comment, Cycle, Label, Project, Shortcut, StorageAsset, Subtask, Task,
+    TaskFilter, VaultSecret,
 };
 use async_trait::async_trait;
 use shared_kernel::{DomainError, SentEmailRecord};
@@ -106,5 +107,39 @@ pub trait ProjectRepository: Send + Sync {
         &self,
         workspace_id: Uuid,
         shortcut_id: Uuid,
+    ) -> Result<(), DomainError>;
+
+    // Workspace Storage Assets (CDN Media/Covers & Private Files)
+    async fn create_storage_asset(&self, asset: StorageAsset) -> Result<StorageAsset, DomainError>;
+    async fn find_storage_asset(
+        &self,
+        workspace_id: Uuid,
+        asset_id: Uuid,
+    ) -> Result<Option<StorageAsset>, DomainError>;
+    async fn list_storage_assets(
+        &self,
+        workspace_id: Uuid,
+        folder: Option<&str>,
+        include_private: bool,
+    ) -> Result<Vec<StorageAsset>, DomainError>;
+    async fn delete_storage_asset(
+        &self,
+        workspace_id: Uuid,
+        asset_id: Uuid,
+    ) -> Result<(), DomainError>;
+
+    // Internal Encrypted Vault Secrets (Owner/Admin only)
+    async fn create_vault_secret(&self, secret: VaultSecret) -> Result<VaultSecret, DomainError>;
+    async fn find_vault_secret(
+        &self,
+        workspace_id: Uuid,
+        secret_id: Uuid,
+    ) -> Result<Option<VaultSecret>, DomainError>;
+    async fn list_vault_secrets(&self, workspace_id: Uuid)
+        -> Result<Vec<VaultSecret>, DomainError>;
+    async fn delete_vault_secret(
+        &self,
+        workspace_id: Uuid,
+        secret_id: Uuid,
     ) -> Result<(), DomainError>;
 }

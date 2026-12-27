@@ -10,6 +10,7 @@ import {
   FileText,
   FlaskConical,
   FolderKanban,
+  HardDrive,
   Keyboard,
   LayoutDashboard,
   LogOut,
@@ -41,6 +42,7 @@ const NAV_ITEMS = [
   { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/projects", label: "Projects", icon: FolderKanban, end: true },
   { to: "/docs", label: "Team Wiki", icon: BookOpen, end: true },
+  { to: "/storage", label: "Storage", icon: HardDrive, end: true },
   { to: "/team", label: "Team", icon: Users, end: true },
   { to: "/settings", label: "Settings", icon: Settings, end: false },
 ]

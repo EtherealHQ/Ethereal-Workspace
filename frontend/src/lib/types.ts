@@ -68,6 +68,8 @@ export const SOD_PERMISSIONS = [
   { key: "issues.approve", label: "Approve & Verify In Review -> Done (SoD)", group: "Quality & SoD" },
   { key: "docs.write", label: "Create & Edit Team Wiki Docs", group: "Knowledge" },
   { key: "notifications.send", label: "Send Workspace Emails & Mentions", group: "Communication" },
+  { key: "vault.read", label: "View Confidential Files & Internal Secrets", group: "Security & Vault" },
+  { key: "vault.manage", label: "Upload Confidential Files & Manage Secrets", group: "Security & Vault" },
 ] as const
 
 export interface MemberView {
@@ -108,6 +110,36 @@ export interface Shortcut {
   description?: string | null
   is_pinned: boolean
   created_by: string
+  created_at: string
+  updated_at: string
+}
+
+export type StorageFolder = "covers" | "media" | "files" | "private"
+
+export interface StorageAsset {
+  id: string
+  workspace_id: string
+  folder: StorageFolder | string
+  visibility: "public" | "private" | string
+  file_name: string
+  storage_path: string
+  public_url?: string | null
+  mime_type: string
+  size_bytes: number
+  uploaded_by: string
+  uploaded_by_name: string
+  created_at: string
+}
+
+export interface VaultSecretView {
+  id: string
+  workspace_id: string
+  title: string
+  category: string
+  masked_value: string
+  notes?: string | null
+  created_by: string
+  created_by_name: string
   created_at: string
   updated_at: string
 }

@@ -117,3 +117,20 @@ pub struct UpdateShortcutInput {
     pub description: Option<Option<String>>,
     pub is_pinned: Option<bool>,
 }
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UploadStorageAssetInput {
+    pub file_name: String,
+    pub mime_type: String,
+    pub folder: Option<String>,
+    pub visibility: Option<String>,
+    pub data_base64: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateVaultSecretInput {
+    pub title: String,
+    pub category: Option<String>,
+    pub value: String,
+    pub notes: Option<String>,
+}

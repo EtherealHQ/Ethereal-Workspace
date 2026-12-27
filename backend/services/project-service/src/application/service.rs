@@ -1,12 +1,17 @@
 use crate::application::dto::{
     CreateCommentInput, CreateCycleInput, CreateLabelInput, CreateProjectInput,
-    CreateShortcutInput, CreateSubtaskInput, CreateTaskInput, MoveTaskInput, ToggleSubtaskInput,
-    UpdateCycleInput, UpdateProjectInput, UpdateShortcutInput, UpdateTaskInput,
+    CreateShortcutInput, CreateSubtaskInput, CreateTaskInput, CreateVaultSecretInput,
+    MoveTaskInput, ToggleSubtaskInput, UpdateCycleInput, UpdateProjectInput, UpdateShortcutInput,
+    UpdateTaskInput, UploadStorageAssetInput,
 };
 use crate::domain::{
     ActivityItem, Comment, Cycle, CycleStatus, DashboardKpis, DashboardSummary, IssueType, Label,
-    Project, ProjectRepository, ProjectStatus, Shortcut, ShortcutCategory, Subtask, Task,
-    TaskDetailView, TaskFilter, TaskPriority, TaskStatus,
+    Project, ProjectRepository, ProjectStatus, Shortcut, ShortcutCategory, StorageAsset, Subtask,
+    Task, TaskDetailView, TaskFilter, TaskPriority, TaskStatus, VaultSecret, VaultSecretView,
+};
+use crate::infrastructure::{
+    decode_base64_payload, sanitize_filename, SupabaseStorageClient, VaultCrypto, PRIVATE_BUCKET,
+    PUBLIC_BUCKET,
 };
 use chrono::{Duration, Utc};
 use shared_kernel::{
@@ -20,6 +25,8 @@ pub struct ProjectUseCases {
     repo: Arc<dyn ProjectRepository>,
     jwt: JwtService,
     email: EmailService,
+    storage: SupabaseStorageClient,
+    vault_crypto: VaultCrypto,
 }
 
 impl ProjectUseCases {
@@ -28,6 +35,8 @@ impl ProjectUseCases {
             repo,
             jwt,
             email: EmailService::from_env(),
+            storage: SupabaseStorageClient::from_env(),
+            vault_crypto: VaultCrypto::from_env(),
         }
     }
 
@@ -965,6 +974,339 @@ impl ProjectUseCases {
         }
         self.repo
             .delete_shortcut(ctx.workspace_id, shortcut_id)
+            .await
+    }
+
+    // --- Workspace Storage CDN & Confidential Private Files ---
+
+    pub fn storage_configured(&self) -> bool {
+        self.storage.is_configured()
+    }
+
+    pub async fn list_storage_assets(
+        &self,
+        ctx: &RequestContext,
+        folder: Option<&str>,
+    ) -> Result<Vec<StorageAsset>, DomainError> {
+        let include_private = ctx.role.can_manage_workspace();
+        if folder == Some("private") && !include_private {
+            return Err(DomainError::Forbidden(
+                "Only workspace Owners and Admins can access private vault files".into(),
+            ));
+        }
+        self.repo
+            .list_storage_assets(ctx.workspace_id, folder, include_private)
+            .await
+    }
+
+    pub async fn upload_storage_asset(
+        &self,
+        ctx: &RequestContext,
+        input: UploadStorageAssetInput,
+    ) -> Result<StorageAsset, DomainError> {
+        if !ctx.role.can_write_content() {
+            return Err(DomainError::Forbidden(
+                "Viewer role cannot upload files".into(),
+            ));
+        }
+        let folder = match input
+            .folder
+            .as_deref()
+            .unwrap_or("media")
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "covers" => "covers",
+            "files" => "files",
+            "private" => "private",
+            _ => "media",
+        }
+        .to_string();
+
+        let visibility = if folder == "private" || input.visibility.as_deref() == Some("private") {
+            if !ctx.role.can_manage_workspace() {
+                return Err(DomainError::Forbidden(
+                    "Only workspace Owners and Admins can upload confidential vault files".into(),
+                ));
+            }
+            "private".to_string()
+        } else {
+            "public".to_string()
+        };
+
+        let bytes = decode_base64_payload(&input.data_base64)?;
+        let size_bytes = bytes.len() as i64;
+        let safe_name = sanitize_filename(&input.file_name);
+        let asset_id = Uuid::new_v4();
+        let storage_path = format!("{}/{}/{}-{}", ctx.workspace_id, folder, asset_id, safe_name);
+        let mime = input.mime_type.trim();
+        let mime_type = if mime.is_empty() {
+            "application/octet-stream".to_string()
+        } else {
+            mime.to_string()
+        };
+
+        let is_public = visibility == "public";
+        let bucket = if is_public {
+            PUBLIC_BUCKET
+        } else {
+            PRIVATE_BUCKET
+        };
+
+        let public_url = if ctx.is_sandbox && !self.storage.is_configured() {
+            if is_public && mime_type.starts_with("image/") {
+                Some(format!(
+                    "data:{};base64,{}",
+                    mime_type,
+                    input
+                        .data_base64
+                        .split(";base64,")
+                        .last()
+                        .unwrap_or(&input.data_base64)
+                ))
+            } else {
+                None
+            }
+        } else {
+            self.storage
+                .upload_object(bucket, is_public, &storage_path, &mime_type, bytes)
+                .await?
+        };
+
+        let now = Utc::now();
+        let asset = StorageAsset {
+            id: asset_id,
+            workspace_id: ctx.workspace_id,
+            folder: folder.clone(),
+            visibility,
+            file_name: input.file_name.trim().to_string(),
+            storage_path,
+            public_url,
+            mime_type,
+            size_bytes,
+            uploaded_by: ctx.user_id,
+            uploaded_by_name: Self::actor_display(ctx),
+            created_at: now,
+        };
+        let created = self.repo.create_storage_asset(asset).await?;
+        let _ = self
+            .repo
+            .record_activity(ActivityItem {
+                id: Uuid::new_v4(),
+                workspace_id: ctx.workspace_id,
+                actor_id: ctx.user_id,
+                actor_name: Self::actor_display(ctx),
+                action: format!("uploaded file to {folder}"),
+                target_type: "storage".into(),
+                target_id: created.id,
+                target_title: created.file_name.clone(),
+                created_at: now,
+            })
+            .await;
+        Ok(created)
+    }
+
+    pub async fn sign_storage_asset(
+        &self,
+        ctx: &RequestContext,
+        asset_id: Uuid,
+    ) -> Result<String, DomainError> {
+        let asset = self
+            .repo
+            .find_storage_asset(ctx.workspace_id, asset_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("Storage asset not found".into()))?;
+        if asset.visibility == "private" && !ctx.role.can_manage_workspace() {
+            return Err(DomainError::Forbidden(
+                "Only workspace Owners and Admins can access private vault files".into(),
+            ));
+        }
+        if let Some(url) = asset.public_url {
+            return Ok(url);
+        }
+        self.storage
+            .create_signed_url(PRIVATE_BUCKET, &asset.storage_path, 60)
+            .await
+    }
+
+    pub async fn delete_storage_asset(
+        &self,
+        ctx: &RequestContext,
+        asset_id: Uuid,
+    ) -> Result<(), DomainError> {
+        if !ctx.role.can_write_content() {
+            return Err(DomainError::Forbidden(
+                "Viewer role cannot delete files".into(),
+            ));
+        }
+        let asset = self
+            .repo
+            .find_storage_asset(ctx.workspace_id, asset_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("Storage asset not found".into()))?;
+        if asset.visibility == "private" && !ctx.role.can_manage_workspace() {
+            return Err(DomainError::Forbidden(
+                "Only workspace Owners and Admins can delete private vault files".into(),
+            ));
+        }
+        let bucket = if asset.visibility == "public" {
+            PUBLIC_BUCKET
+        } else {
+            PRIVATE_BUCKET
+        };
+        self.storage
+            .delete_object(bucket, &asset.storage_path)
+            .await;
+        self.repo
+            .delete_storage_asset(ctx.workspace_id, asset_id)
+            .await
+    }
+
+    // --- Internal Encrypted Vault Secrets (AES-256-GCM, Owner/Admin only) ---
+
+    pub async fn list_vault_secrets(
+        &self,
+        ctx: &RequestContext,
+    ) -> Result<Vec<VaultSecretView>, DomainError> {
+        if !ctx.role.can_manage_workspace() {
+            return Err(DomainError::Forbidden(
+                "Only workspace Owners and Admins can access Internal Vault secrets".into(),
+            ));
+        }
+        let list = self.repo.list_vault_secrets(ctx.workspace_id).await?;
+        Ok(list
+            .into_iter()
+            .map(|s| VaultSecretView {
+                id: s.id,
+                workspace_id: s.workspace_id,
+                title: s.title,
+                category: s.category,
+                masked_value: "••••••••••••••••".to_string(),
+                notes: s.notes,
+                created_by: s.created_by,
+                created_by_name: s.created_by_name,
+                created_at: s.created_at,
+                updated_at: s.updated_at,
+            })
+            .collect())
+    }
+
+    pub async fn create_vault_secret(
+        &self,
+        ctx: &RequestContext,
+        input: CreateVaultSecretInput,
+    ) -> Result<VaultSecretView, DomainError> {
+        if !ctx.role.can_manage_workspace() {
+            return Err(DomainError::Forbidden(
+                "Only workspace Owners and Admins can create Internal Vault secrets".into(),
+            ));
+        }
+        let title = input.title.trim();
+        if title.is_empty() {
+            return Err(DomainError::Validation("Secret title is required".into()));
+        }
+        if input.value.trim().is_empty() {
+            return Err(DomainError::Validation("Secret value is required".into()));
+        }
+        let (ciphertext_b64, nonce_b64) = self.vault_crypto.encrypt(input.value.trim())?;
+        let now = Utc::now();
+        let secret = VaultSecret {
+            id: Uuid::new_v4(),
+            workspace_id: ctx.workspace_id,
+            title: title.to_string(),
+            category: input
+                .category
+                .as_deref()
+                .unwrap_or("api_key")
+                .trim()
+                .to_ascii_lowercase(),
+            ciphertext_b64,
+            nonce_b64,
+            notes: input
+                .notes
+                .map(|n| n.trim().to_string())
+                .filter(|n| !n.is_empty()),
+            created_by: ctx.user_id,
+            created_by_name: Self::actor_display(ctx),
+            created_at: now,
+            updated_at: now,
+        };
+        let created = self.repo.create_vault_secret(secret).await?;
+        let _ = self
+            .repo
+            .record_activity(ActivityItem {
+                id: Uuid::new_v4(),
+                workspace_id: ctx.workspace_id,
+                actor_id: ctx.user_id,
+                actor_name: Self::actor_display(ctx),
+                action: "stored encrypted secret".into(),
+                target_type: "vault".into(),
+                target_id: created.id,
+                target_title: created.title.clone(),
+                created_at: now,
+            })
+            .await;
+        Ok(VaultSecretView {
+            id: created.id,
+            workspace_id: created.workspace_id,
+            title: created.title,
+            category: created.category,
+            masked_value: "••••••••••••••••".to_string(),
+            notes: created.notes,
+            created_by: created.created_by,
+            created_by_name: created.created_by_name,
+            created_at: created.created_at,
+            updated_at: created.updated_at,
+        })
+    }
+
+    pub async fn reveal_vault_secret(
+        &self,
+        ctx: &RequestContext,
+        secret_id: Uuid,
+    ) -> Result<String, DomainError> {
+        if !ctx.role.can_manage_workspace() {
+            return Err(DomainError::Forbidden(
+                "Only workspace Owners and Admins can reveal Internal Vault secrets".into(),
+            ));
+        }
+        let secret = self
+            .repo
+            .find_vault_secret(ctx.workspace_id, secret_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("Vault secret not found".into()))?;
+        let plain = self
+            .vault_crypto
+            .decrypt(&secret.ciphertext_b64, &secret.nonce_b64)?;
+        let _ = self
+            .repo
+            .record_activity(ActivityItem {
+                id: Uuid::new_v4(),
+                workspace_id: ctx.workspace_id,
+                actor_id: ctx.user_id,
+                actor_name: Self::actor_display(ctx),
+                action: "revealed encrypted secret".into(),
+                target_type: "vault".into(),
+                target_id: secret.id,
+                target_title: secret.title,
+                created_at: Utc::now(),
+            })
+            .await;
+        Ok(plain)
+    }
+
+    pub async fn delete_vault_secret(
+        &self,
+        ctx: &RequestContext,
+        secret_id: Uuid,
+    ) -> Result<(), DomainError> {
+        if !ctx.role.can_manage_workspace() {
+            return Err(DomainError::Forbidden(
+                "Only workspace Owners and Admins can delete Internal Vault secrets".into(),
+            ));
+        }
+        self.repo
+            .delete_vault_secret(ctx.workspace_id, secret_id)
             .await
     }
 }

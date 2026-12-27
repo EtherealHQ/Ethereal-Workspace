@@ -1,6 +1,7 @@
 use crate::domain::{
     ActivityItem, Comment, Cycle, CycleStatus, IssueType, Label, Project, ProjectRepository,
-    ProjectStatus, Shortcut, ShortcutCategory, Subtask, Task, TaskFilter, TaskPriority, TaskStatus,
+    ProjectStatus, Shortcut, ShortcutCategory, StorageAsset, Subtask, Task, TaskFilter,
+    TaskPriority, TaskStatus, VaultSecret,
 };
 use async_trait::async_trait;
 use shared_kernel::{DomainError, SentEmailRecord};
@@ -947,6 +948,218 @@ impl ProjectRepository for PostgresProjectRepository {
         }
         Ok(())
     }
+
+    async fn create_storage_asset(&self, asset: StorageAsset) -> Result<StorageAsset, DomainError> {
+        sqlx::query(
+            r#"
+            INSERT INTO projects.storage_assets
+                (id, workspace_id, folder, visibility, file_name, storage_path, public_url, mime_type, size_bytes, uploaded_by, uploaded_by_name, created_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            "#,
+        )
+        .bind(asset.id)
+        .bind(asset.workspace_id)
+        .bind(&asset.folder)
+        .bind(&asset.visibility)
+        .bind(&asset.file_name)
+        .bind(&asset.storage_path)
+        .bind(&asset.public_url)
+        .bind(&asset.mime_type)
+        .bind(asset.size_bytes)
+        .bind(asset.uploaded_by)
+        .bind(&asset.uploaded_by_name)
+        .bind(asset.created_at)
+        .persistent(false)
+        .execute(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+        Ok(asset)
+    }
+
+    async fn find_storage_asset(
+        &self,
+        workspace_id: Uuid,
+        asset_id: Uuid,
+    ) -> Result<Option<StorageAsset>, DomainError> {
+        let row = sqlx::query(
+            r#"
+            SELECT id, workspace_id, folder, visibility, file_name, storage_path, public_url, mime_type, size_bytes, uploaded_by, uploaded_by_name, created_at
+            FROM projects.storage_assets
+            WHERE workspace_id = $1 AND id = $2
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(asset_id)
+        .persistent(false)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+        row.map(row_to_storage_asset).transpose()
+    }
+
+    async fn list_storage_assets(
+        &self,
+        workspace_id: Uuid,
+        folder: Option<&str>,
+        include_private: bool,
+    ) -> Result<Vec<StorageAsset>, DomainError> {
+        let rows = sqlx::query(
+            r#"
+            SELECT id, workspace_id, folder, visibility, file_name, storage_path, public_url, mime_type, size_bytes, uploaded_by, uploaded_by_name, created_at
+            FROM projects.storage_assets
+            WHERE workspace_id = $1
+              AND ($2::text IS NULL OR folder = $2)
+              AND ($3::bool OR visibility <> 'private')
+            ORDER BY created_at DESC
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(folder)
+        .bind(include_private)
+        .persistent(false)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+        rows.into_iter().map(row_to_storage_asset).collect()
+    }
+
+    async fn delete_storage_asset(
+        &self,
+        workspace_id: Uuid,
+        asset_id: Uuid,
+    ) -> Result<(), DomainError> {
+        let res =
+            sqlx::query("DELETE FROM projects.storage_assets WHERE workspace_id = $1 AND id = $2")
+                .bind(workspace_id)
+                .bind(asset_id)
+                .persistent(false)
+                .execute(&self.pool)
+                .await
+                .map_err(map_sqlx_err)?;
+        if res.rows_affected() == 0 {
+            return Err(DomainError::NotFound("Storage asset not found".into()));
+        }
+        Ok(())
+    }
+
+    async fn create_vault_secret(&self, secret: VaultSecret) -> Result<VaultSecret, DomainError> {
+        sqlx::query(
+            r#"
+            INSERT INTO projects.vault_secrets
+                (id, workspace_id, title, category, ciphertext_b64, nonce_b64, notes, created_by, created_by_name, created_at, updated_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            "#,
+        )
+        .bind(secret.id)
+        .bind(secret.workspace_id)
+        .bind(&secret.title)
+        .bind(&secret.category)
+        .bind(&secret.ciphertext_b64)
+        .bind(&secret.nonce_b64)
+        .bind(&secret.notes)
+        .bind(secret.created_by)
+        .bind(&secret.created_by_name)
+        .bind(secret.created_at)
+        .bind(secret.updated_at)
+        .persistent(false)
+        .execute(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+        Ok(secret)
+    }
+
+    async fn find_vault_secret(
+        &self,
+        workspace_id: Uuid,
+        secret_id: Uuid,
+    ) -> Result<Option<VaultSecret>, DomainError> {
+        let row = sqlx::query(
+            r#"
+            SELECT id, workspace_id, title, category, ciphertext_b64, nonce_b64, notes, created_by, created_by_name, created_at, updated_at
+            FROM projects.vault_secrets
+            WHERE workspace_id = $1 AND id = $2
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(secret_id)
+        .persistent(false)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+        row.map(row_to_vault_secret).transpose()
+    }
+
+    async fn list_vault_secrets(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<Vec<VaultSecret>, DomainError> {
+        let rows = sqlx::query(
+            r#"
+            SELECT id, workspace_id, title, category, ciphertext_b64, nonce_b64, notes, created_by, created_by_name, created_at, updated_at
+            FROM projects.vault_secrets
+            WHERE workspace_id = $1
+            ORDER BY created_at DESC
+            "#,
+        )
+        .bind(workspace_id)
+        .persistent(false)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+        rows.into_iter().map(row_to_vault_secret).collect()
+    }
+
+    async fn delete_vault_secret(
+        &self,
+        workspace_id: Uuid,
+        secret_id: Uuid,
+    ) -> Result<(), DomainError> {
+        let res =
+            sqlx::query("DELETE FROM projects.vault_secrets WHERE workspace_id = $1 AND id = $2")
+                .bind(workspace_id)
+                .bind(secret_id)
+                .persistent(false)
+                .execute(&self.pool)
+                .await
+                .map_err(map_sqlx_err)?;
+        if res.rows_affected() == 0 {
+            return Err(DomainError::NotFound("Vault secret not found".into()));
+        }
+        Ok(())
+    }
+}
+
+fn row_to_storage_asset(row: sqlx::postgres::PgRow) -> Result<StorageAsset, DomainError> {
+    Ok(StorageAsset {
+        id: row.try_get("id").map_err(map_sqlx_err)?,
+        workspace_id: row.try_get("workspace_id").map_err(map_sqlx_err)?,
+        folder: row.try_get("folder").map_err(map_sqlx_err)?,
+        visibility: row.try_get("visibility").map_err(map_sqlx_err)?,
+        file_name: row.try_get("file_name").map_err(map_sqlx_err)?,
+        storage_path: row.try_get("storage_path").map_err(map_sqlx_err)?,
+        public_url: row.try_get("public_url").map_err(map_sqlx_err)?,
+        mime_type: row.try_get("mime_type").map_err(map_sqlx_err)?,
+        size_bytes: row.try_get("size_bytes").map_err(map_sqlx_err)?,
+        uploaded_by: row.try_get("uploaded_by").map_err(map_sqlx_err)?,
+        uploaded_by_name: row.try_get("uploaded_by_name").map_err(map_sqlx_err)?,
+        created_at: row.try_get("created_at").map_err(map_sqlx_err)?,
+    })
+}
+
+fn row_to_vault_secret(row: sqlx::postgres::PgRow) -> Result<VaultSecret, DomainError> {
+    Ok(VaultSecret {
+        id: row.try_get("id").map_err(map_sqlx_err)?,
+        workspace_id: row.try_get("workspace_id").map_err(map_sqlx_err)?,
+        title: row.try_get("title").map_err(map_sqlx_err)?,
+        category: row.try_get("category").map_err(map_sqlx_err)?,
+        ciphertext_b64: row.try_get("ciphertext_b64").map_err(map_sqlx_err)?,
+        nonce_b64: row.try_get("nonce_b64").map_err(map_sqlx_err)?,
+        notes: row.try_get("notes").map_err(map_sqlx_err)?,
+        created_by: row.try_get("created_by").map_err(map_sqlx_err)?,
+        created_by_name: row.try_get("created_by_name").map_err(map_sqlx_err)?,
+        created_at: row.try_get("created_at").map_err(map_sqlx_err)?,
+        updated_at: row.try_get("updated_at").map_err(map_sqlx_err)?,
+    })
 }
 
 fn row_to_shortcut(row: sqlx::postgres::PgRow) -> Result<Shortcut, DomainError> {
