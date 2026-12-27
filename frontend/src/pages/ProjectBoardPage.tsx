@@ -30,6 +30,8 @@ import {
 } from "lucide-react"
 import { Badge, Button, Input, Skeleton } from "@etherealui/react"
 import { useAuth } from "@/context/AuthContext"
+import { useToast } from "@/context/ToastContext"
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog"
 import { apiRequest } from "@/lib/api"
 import type {
   Cycle,
@@ -148,7 +150,14 @@ function getInitials(name?: string | null): string {
 export function ProjectBoardPage() {
   const { projectId } = useParams<{ projectId: string }>()
   const { user } = useAuth()
+  const { toast } = useToast()
   const queryClient = useQueryClient()
+
+  const [swimlaneBy, setSwimlaneBy] = useState<"none" | "assignee" | "priority" | "type">("none")
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [confirmCompleteSprint, setConfirmCompleteSprint] = useState<{ id: string; name: string } | null>(null)
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
 
   const [activeTab, setActiveTab] = useState<ProjectTab>("board")
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
@@ -173,6 +182,79 @@ export function ProjectBoardPage() {
   const [sprintName, setSprintName] = useState("")
   const [sprintStart, setSprintStart] = useState("2026-12-26")
   const [sprintEnd, setSprintEnd] = useState("2027-01-09")
+
+  const toggleSelectTask = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  }
+
+  const runBulkStatus = async (status: TaskStatus) => {
+    if (selectedIds.length === 0) return
+    setBulkBusy(true)
+    try {
+      await Promise.all(
+        selectedIds.map((id) =>
+          apiRequest(`/tasks/${id}/move`, {
+            method: "PATCH",
+            body: JSON.stringify({ status, position: 100 }),
+          }),
+        ),
+      )
+      toast({
+        title: `Moved ${selectedIds.length} issues`,
+        description: `Status updated to ${status.replace("_", " ")}.`,
+        variant: "success",
+      })
+      setSelectedIds([])
+      queryClient.invalidateQueries({ queryKey: ["project-tasks", projectId] })
+    } finally {
+      setBulkBusy(false)
+    }
+  }
+
+  const runBulkPriority = async (priority: TaskPriority) => {
+    if (selectedIds.length === 0) return
+    setBulkBusy(true)
+    try {
+      await Promise.all(
+        selectedIds.map((id) =>
+          apiRequest(`/tasks/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ priority }),
+          }),
+        ),
+      )
+      toast({
+        title: `Updated ${selectedIds.length} issues`,
+        description: `Priority set to ${priority}.`,
+        variant: "success",
+      })
+      setSelectedIds([])
+      queryClient.invalidateQueries({ queryKey: ["project-tasks", projectId] })
+    } finally {
+      setBulkBusy(false)
+    }
+  }
+
+  const runBulkDelete = async () => {
+    if (selectedIds.length === 0) return
+    setBulkBusy(true)
+    try {
+      await Promise.all(
+        selectedIds.map((id) => apiRequest(`/tasks/${id}`, { method: "DELETE" })),
+      )
+      toast({
+        title: `Deleted ${selectedIds.length} issues`,
+        description: "Selected issues were permanently removed.",
+        variant: "success",
+      })
+      setSelectedIds([])
+      setConfirmBulkDelete(false)
+      queryClient.invalidateQueries({ queryKey: ["project-tasks", projectId] })
+      queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] })
+    } finally {
+      setBulkBusy(false)
+    }
+  }
 
   const { data: project, isLoading: projectLoading } = useQuery({
     queryKey: ["project", projectId],
@@ -398,6 +480,23 @@ export function ProjectBoardPage() {
     .reduce((sum, t) => sum + (t.story_points || 0), 0)
   const progressPct = totalPoints > 0 ? Math.round((donePoints / totalPoints) * 100) : 0
 
+  const swimlaneGroups = useMemo(() => {
+    if (swimlaneBy === "none") return null
+    const map = new Map<string, Task[]>()
+    for (const t of filteredTasks) {
+      const key =
+        swimlaneBy === "assignee"
+          ? t.assignee_name || "Unassigned"
+          : swimlaneBy === "priority"
+            ? t.priority.toUpperCase()
+            : t.issue_type.toUpperCase()
+      const list = map.get(key) || []
+      list.push(t)
+      map.set(key, list)
+    }
+    return Array.from(map.entries())
+  }, [filteredTasks, swimlaneBy])
+
   const handleQuickCreate = (e: FormEvent, status: TaskStatus) => {
     e.preventDefault()
     if (!newTaskTitle.trim()) return
@@ -462,10 +561,7 @@ export function ProjectBoardPage() {
                 size="sm"
                 className="h-9 text-xs"
                 onClick={() =>
-                  updateSprintMutation.mutate({
-                    cycleId: activeSprint.id,
-                    status: "completed",
-                  })
+                  setConfirmCompleteSprint({ id: activeSprint.id, name: activeSprint.name })
                 }
               >
                 Complete Sprint
@@ -604,6 +700,22 @@ export function ProjectBoardPage() {
             <option value="bug">Bug</option>
           </select>
 
+          {activeTab === "board" && (
+            <select
+              value={swimlaneBy}
+              onChange={(e) =>
+                setSwimlaneBy(e.target.value as "none" | "assignee" | "priority" | "type")
+              }
+              aria-label="Group board by swimlanes"
+              className="h-8 rounded-lg border border-border bg-background px-2 text-xs text-foreground"
+            >
+              <option value="none">Swimlanes: None</option>
+              <option value="assignee">Group by Assignee</option>
+              <option value="priority">Group by Priority</option>
+              <option value="type">Group by Issue Type</option>
+            </select>
+          )}
+
           <select
             value={labelFilter}
             onChange={(e) => setLabelFilter(e.target.value)}
@@ -628,6 +740,71 @@ export function ProjectBoardPage() {
               {[1, 2, 3, 4, 5].map((i) => (
                 <Skeleton key={i} className="h-80 rounded-2xl" />
               ))}
+            </div>
+          ) : activeTab === "board" && swimlaneGroups ? (
+            /* 1B. JIRA SWIMLANE GROUPED BOARD */
+            <div className="space-y-4 pb-4">
+              {swimlaneGroups.length === 0 ? (
+                <p className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
+                  No issues match your current filters.
+                </p>
+              ) : (
+                swimlaneGroups.map(([groupLabel, groupTasks]) => (
+                  <section
+                    key={groupLabel}
+                    className="rounded-2xl border border-border bg-card/50 p-3"
+                  >
+                    <div className="mb-3 flex items-center justify-between px-1">
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">
+                          {groupLabel}
+                        </h3>
+                        <Badge variant="outline">{groupTasks.length} issues</Badge>
+                      </div>
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        {groupTasks.reduce((s, t) => s + (t.story_points || 0), 0)} pts
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3 lg:grid-cols-5">
+                      {COLUMNS.map((col) => {
+                        const laneColTasks = groupTasks.filter((t) => t.status === col.id)
+                        return (
+                          <div
+                            key={col.id}
+                            className="min-h-[110px] rounded-xl border border-border bg-background/70 p-2"
+                          >
+                            <div className="mb-2 flex items-center justify-between text-[11px] text-muted-foreground">
+                              <span className="font-medium">{col.label}</span>
+                              <span>{laneColTasks.length}</span>
+                            </div>
+                            <div className="space-y-1.5">
+                              {laneColTasks.map((t) => (
+                                <button
+                                  key={t.id}
+                                  type="button"
+                                  onClick={() => selectTaskWithTransition(t.id)}
+                                  className="block w-full rounded-lg border border-border bg-card p-2 text-left text-xs transition-colors hover:border-primary"
+                                >
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="flex items-center gap-1 font-mono text-[10px] text-muted-foreground">
+                                      <IssueTypeIcon type={t.issue_type} />
+                                      {t.identifier}
+                                    </span>
+                                    <PriorityIcon priority={t.priority} />
+                                  </div>
+                                  <p className="mt-1 line-clamp-2 font-medium text-foreground">
+                                    {t.title}
+                                  </p>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </section>
+                ))
+              )}
             </div>
           ) : activeTab === "board" ? (
             /* 1. JIRA ACTIVE SPRINT KANBAN BOARD */
@@ -1225,64 +1402,158 @@ export function ProjectBoardPage() {
               </div>
             </div>
           ) : (
-            /* 5. JIRA ISSUE NAVIGATOR LIST TABLE */
-            <div className="overflow-x-auto rounded-2xl border border-border bg-card text-card-foreground shadow-sm">
-              {filteredTasks.length === 0 ? (
-                <p className="p-10 text-center text-sm text-muted-foreground">
-                  No issues match your current filters.
-                </p>
-              ) : (
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
-                    <tr>
-                      <th className="px-4 py-2.5 font-medium">Type</th>
-                      <th className="px-4 py-2.5 font-medium">Key</th>
-                      <th className="px-4 py-2.5 font-medium">Summary</th>
-                      <th className="px-4 py-2.5 font-medium">Status</th>
-                      <th className="px-4 py-2.5 font-medium">Priority</th>
-                      <th className="px-4 py-2.5 font-medium">Pts</th>
-                      <th className="px-4 py-2.5 font-medium">Sprint</th>
-                      <th className="px-4 py-2.5 font-medium">Assignee</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {filteredTasks.map((task) => (
-                      <tr key={task.id} className="transition-colors hover:bg-muted/40">
-                        <td className="px-4 py-2.5">
-                          <IssueTypeIcon type={task.issue_type} />
-                        </td>
-                        <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground">
-                          {task.identifier}
-                        </td>
-                        <td className="px-4 py-2.5 font-medium">
-                          <button
-                            type="button"
-                            onClick={() => selectTaskWithTransition(task.id)}
-                            className="text-left hover:text-primary"
-                          >
-                            {task.title}
-                          </button>
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <Badge variant="outline">{task.status.replace("_", " ")}</Badge>
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <PriorityIcon priority={task.priority} />
-                        </td>
-                        <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground">
-                          {task.story_points ?? "-"}
-                        </td>
-                        <td className="px-4 py-2.5 text-xs text-muted-foreground">
-                          {task.cycle_id ? cycleById.get(task.cycle_id)?.name || "Sprint" : "Backlog"}
-                        </td>
-                        <td className="px-4 py-2.5 text-xs text-muted-foreground">
-                          {task.assignee_name || "Unassigned"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            /* 5. JIRA ISSUE NAVIGATOR LIST TABLE WITH BULK ACTIONS */
+            <div className="space-y-3">
+              {selectedIds.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-primary/40 bg-primary/10 px-4 py-2.5 text-xs">
+                  <div className="flex items-center gap-2 font-semibold text-foreground">
+                    <Badge variant="default">{selectedIds.length} selected</Badge>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedIds([])}
+                      className="text-muted-foreground hover:text-foreground"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      disabled={bulkBusy}
+                      defaultValue=""
+                      onChange={(e) => {
+                        if (e.target.value) void runBulkStatus(e.target.value as TaskStatus)
+                        e.target.value = ""
+                      }}
+                      aria-label="Bulk move status"
+                      className="h-8 rounded-lg border border-border bg-card px-2 text-xs text-foreground"
+                    >
+                      <option value="">Move status...</option>
+                      {COLUMNS.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      disabled={bulkBusy}
+                      defaultValue=""
+                      onChange={(e) => {
+                        if (e.target.value) void runBulkPriority(e.target.value as TaskPriority)
+                        e.target.value = ""
+                      }}
+                      aria-label="Bulk set priority"
+                      className="h-8 rounded-lg border border-border bg-card px-2 text-xs text-foreground"
+                    >
+                      <option value="">Set priority...</option>
+                      <option value="urgent">Urgent</option>
+                      <option value="high">High</option>
+                      <option value="medium">Medium</option>
+                      <option value="low">Low</option>
+                    </select>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="destructive"
+                      disabled={bulkBusy}
+                      onClick={() => setConfirmBulkDelete(true)}
+                    >
+                      Delete ({selectedIds.length})
+                    </Button>
+                  </div>
+                </div>
               )}
+
+              <div className="overflow-x-auto rounded-2xl border border-border bg-card text-card-foreground shadow-sm">
+                {filteredTasks.length === 0 ? (
+                  <p className="p-10 text-center text-sm text-muted-foreground">
+                    No issues match your current filters.
+                  </p>
+                ) : (
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
+                      <tr>
+                        <th className="w-10 px-3 py-2.5">
+                          <input
+                            type="checkbox"
+                            aria-label="Select all issues"
+                            checked={
+                              filteredTasks.length > 0 &&
+                              selectedIds.length === filteredTasks.length
+                            }
+                            onChange={(e) =>
+                              setSelectedIds(
+                                e.target.checked ? filteredTasks.map((t) => t.id) : [],
+                              )
+                            }
+                            className="h-4 w-4 rounded border-border accent-primary"
+                          />
+                        </th>
+                        <th className="px-4 py-2.5 font-medium">Type</th>
+                        <th className="px-4 py-2.5 font-medium">Key</th>
+                        <th className="px-4 py-2.5 font-medium">Summary</th>
+                        <th className="px-4 py-2.5 font-medium">Status</th>
+                        <th className="px-4 py-2.5 font-medium">Priority</th>
+                        <th className="px-4 py-2.5 font-medium">Pts</th>
+                        <th className="px-4 py-2.5 font-medium">Sprint</th>
+                        <th className="px-4 py-2.5 font-medium">Assignee</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {filteredTasks.map((task) => {
+                        const checked = selectedIds.includes(task.id)
+                        return (
+                          <tr
+                            key={task.id}
+                            className={`transition-colors hover:bg-muted/40 ${
+                              checked ? "bg-primary/5" : ""
+                            }`}
+                          >
+                            <td className="px-3 py-2.5">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleSelectTask(task.id)}
+                                aria-label={`Select ${task.identifier}`}
+                                className="h-4 w-4 rounded border-border accent-primary"
+                              />
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <IssueTypeIcon type={task.issue_type} />
+                            </td>
+                            <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground">
+                              {task.identifier}
+                            </td>
+                            <td className="px-4 py-2.5 font-medium">
+                              <button
+                                type="button"
+                                onClick={() => selectTaskWithTransition(task.id)}
+                                className="text-left hover:text-primary"
+                              >
+                                {task.title}
+                              </button>
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <Badge variant="outline">{task.status.replace("_", " ")}</Badge>
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <PriorityIcon priority={task.priority} />
+                            </td>
+                            <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground">
+                              {task.story_points ?? "-"}
+                            </td>
+                            <td className="px-4 py-2.5 text-xs text-muted-foreground">
+                              {task.cycle_id ? cycleById.get(task.cycle_id)?.name || "Sprint" : "Backlog"}
+                            </td>
+                            <td className="px-4 py-2.5 text-xs text-muted-foreground">
+                              {task.assignee_name || "Unassigned"}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -1293,6 +1564,39 @@ export function ProjectBoardPage() {
           onClose={() => selectTaskWithTransition(null)}
         />
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmCompleteSprint)}
+        title={`Complete "${confirmCompleteSprint?.name || "Sprint"}"?`}
+        description="All unfinished issues in this sprint will automatically be rolled back to the Backlog so nothing is lost."
+        confirmLabel="Complete Sprint"
+        variant="primary"
+        loading={updateSprintMutation.isPending}
+        onCancel={() => setConfirmCompleteSprint(null)}
+        onConfirm={() => {
+          if (!confirmCompleteSprint) return
+          updateSprintMutation.mutate({
+            cycleId: confirmCompleteSprint.id,
+            status: "completed",
+          })
+          toast({
+            title: "Sprint completed",
+            description: `${confirmCompleteSprint.name} closed and open issues rolled to Backlog.`,
+            variant: "success",
+          })
+          setConfirmCompleteSprint(null)
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmBulkDelete}
+        title={`Delete ${selectedIds.length} selected issues?`}
+        description="This will permanently delete all selected issues along with their subtasks and comments. This action cannot be undone."
+        confirmLabel={`Delete ${selectedIds.length} Issues`}
+        loading={bulkBusy}
+        onCancel={() => setConfirmBulkDelete(false)}
+        onConfirm={() => void runBulkDelete()}
+      />
     </div>
   )
 }

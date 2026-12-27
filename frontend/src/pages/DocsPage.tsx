@@ -10,16 +10,20 @@ import {
   FolderKanban,
   Image,
   LayoutList,
+  Lock,
   Maximize2,
   Minimize2,
   Plus,
   Save,
   Star,
   Trash2,
+  Unlock,
   AtSign,
 } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle, Badge, Button, Skeleton } from "@etherealui/react"
 import { useAuth } from "@/context/AuthContext"
+import { useToast } from "@/context/ToastContext"
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog"
 import { apiRequest, ApiError } from "@/lib/api"
 import { NotionBlockEditor } from "@/components/docs/NotionBlockEditor"
 import type {
@@ -43,12 +47,15 @@ const COVER_PRESETS: Array<{ label: string; value: string | null }> = [
 export function DocsPage() {
   const { docId } = useParams<{ docId: string }>()
   const { activeWorkspace } = useAuth()
+  const { toast } = useToast()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
   const [title, setTitle] = useState("")
   const [mentionMenuOpen, setMentionMenuOpen] = useState(false)
   const [mentionNotice, setMentionNotice] = useState<string | null>(null)
+  const [isLocked, setIsLocked] = useState(false)
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
 
   const { data: members } = useQuery({
     queryKey: ["workspace-members", activeWorkspace?.id],
@@ -453,17 +460,49 @@ export function DocsPage() {
 
           <button
             type="button"
+            onClick={() => {
+              setIsLocked((prev) => {
+                const next = !prev
+                toast({
+                  title: next ? "Page locked" : "Page unlocked",
+                  description: next
+                    ? "Read-only protection enabled to prevent accidental edits."
+                    : "Editing re-enabled for this document.",
+                  variant: "info",
+                })
+                return next
+              })
+            }}
+            aria-label={isLocked ? "Unlock page" : "Lock page"}
+            title={isLocked ? "Unlock page for editing" : "Lock page (read-only)"}
+            className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-xs transition-colors ${
+              isLocked
+                ? "border-primary bg-primary/10 text-primary"
+                : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+            }`}
+          >
+            {isLocked ? (
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span className="hidden sm:inline">{isLocked ? "Locked" : "Lock"}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={triggerSave}
+            disabled={isLocked}
             aria-label="Save now"
             title="Save now"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
           >
             <Save className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
 
           <button
             type="button"
-            onClick={() => deleteMutation.mutate()}
+            onClick={() => setConfirmDeleteOpen(true)}
             aria-label="Delete page"
             title="Delete page"
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:bg-muted hover:text-destructive"
@@ -492,7 +531,9 @@ export function DocsPage() {
         <input
           type="text"
           value={title}
+          readOnly={isLocked}
           onChange={(e) => {
+            if (isLocked) return
             setTitle(e.target.value)
             setSaveState("dirty")
           }}
@@ -617,6 +658,19 @@ export function DocsPage() {
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title={`Delete "${title || "Untitled"}"?`}
+        description="This Team Wiki page will be permanently removed from your workspace. Subpages will be promoted to the parent level."
+        confirmLabel="Delete Page"
+        loading={deleteMutation.isPending}
+        onCancel={() => setConfirmDeleteOpen(false)}
+        onConfirm={() => {
+          setConfirmDeleteOpen(false)
+          deleteMutation.mutate()
+          toast({ title: "Page deleted", description: `"${title || "Untitled"}" was deleted.`, variant: "success" })
+        }}
+      />
     </article>
   )
 }
