@@ -74,6 +74,7 @@ pub struct InstanceBranding {
     pub console_logo_url: Option<String>,
     pub default_theme: String,
     pub sandbox_enabled: bool,
+    pub mcp_enabled: bool,
     pub setup_completed: bool,
     pub updated_at: DateTime<Utc>,
 }
@@ -115,6 +116,9 @@ impl InstanceBranding {
             .ok()
             .map(|s| !matches!(s.trim().to_ascii_lowercase().as_str(), "false" | "0" | "no"))
             .unwrap_or(true);
+        let mcp_enabled = std::env::var("ENABLE_MCP_SERVER").ok().is_some_and(|s| {
+            matches!(s.trim().to_ascii_lowercase().as_str(), "true" | "1" | "yes")
+        });
 
         Self {
             app_name,
@@ -123,6 +127,7 @@ impl InstanceBranding {
             console_logo_url,
             default_theme,
             sandbox_enabled,
+            mcp_enabled,
             setup_completed: false,
             updated_at: Utc::now(),
         }

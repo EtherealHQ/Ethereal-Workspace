@@ -13,6 +13,7 @@ const DEFAULT_BRANDING: InstanceBranding = {
   default_theme:
     (import.meta.env.VITE_DEFAULT_THEME as string | undefined)?.trim() || "claude-plus.css",
   sandbox_enabled: (import.meta.env.VITE_ENABLE_SANDBOX_MODE as string | undefined) !== "false",
+  mcp_enabled: false,
   setup_completed: true,
   updated_at: new Date().toISOString(),
 }
@@ -42,6 +43,7 @@ interface BrandingContextValue {
     console_logo_url?: string
     default_theme?: string
     sandbox_enabled?: boolean
+    mcp_enabled?: boolean
   }) => Promise<InstanceBranding>
 }
 
@@ -86,6 +88,7 @@ export function BrandingProvider({ children }: { children: React.ReactNode }) {
       console_logo_url?: string
       default_theme?: string
       sandbox_enabled?: boolean
+      mcp_enabled?: boolean
     }) => {
       const updated = await apiRequest<InstanceBranding>("/branding/settings", {
         method: "PATCH",

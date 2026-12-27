@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react"
 import { Link } from "react-router-dom"
-import { Check, Palette, Plus, Search, Upload, Users } from "lucide-react"
+import { Check, Copy, Cpu, Eye, EyeOff, Palette, Plus, Search, Upload, Users } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle, Badge, Button, Input } from "@etherealui/react"
 import { useAuth } from "@/context/AuthContext"
 import { useBranding } from "@/context/BrandingContext"
 import { BrandLogo } from "@/components/branding/BrandLogo"
-import { ApiError } from "@/lib/api"
+import { ApiError, getAuthToken } from "@/lib/api"
 import {
   applyColorTheme,
   getSavedColorTheme,
@@ -24,6 +24,11 @@ export function SettingsPage() {
   const [loginLogoUrl, setLoginLogoUrl] = useState(branding.login_logo_url || "")
   const [consoleLogoUrl, setConsoleLogoUrl] = useState(branding.console_logo_url || "")
   const [sandboxEnabled, setSandboxEnabled] = useState(branding.sandbox_enabled)
+  const [mcpEnabled, setMcpEnabled] = useState(Boolean(branding.mcp_enabled))
+  const [savingMcp, setSavingMcp] = useState(false)
+  const [showMcpToken, setShowMcpToken] = useState(false)
+  const [mcpTestMsg, setMcpTestMsg] = useState<string | null>(null)
+  const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [savingBrand, setSavingBrand] = useState(false)
 
   useEffect(() => {
@@ -32,6 +37,7 @@ export function SettingsPage() {
     setLoginLogoUrl(branding.login_logo_url || "")
     setConsoleLogoUrl(branding.console_logo_url || "")
     setSandboxEnabled(branding.sandbox_enabled)
+    setMcpEnabled(Boolean(branding.mcp_enabled))
   }, [branding])
 
   const [newWsName, setNewWsName] = useState("")
@@ -68,7 +74,80 @@ export function SettingsPage() {
       .slice(0, 24)
   }, [themes, themeSearch])
 
-  const canManage = activeWorkspace?.role === "owner" || activeWorkspace?.role === "admin"
+  const isOwner = activeWorkspace?.role === "owner"
+  const canManage = isOwner || activeWorkspace?.role === "admin"
+  const mcpEndpoint =
+    typeof window !== "undefined" ? `${window.location.origin}/api/v1/mcp` : "/api/v1/mcp"
+  const ownerToken = getAuthToken() || ""
+  const mcpConfigSnippet = JSON.stringify(
+    {
+      mcpServers: {
+        "serahin-workspace": {
+          url: mcpEndpoint,
+          headers: {
+            Authorization: `Bearer ${ownerToken || "<YOUR_OWNER_JWT>"}`,
+          },
+        },
+      },
+    },
+    null,
+    2,
+  )
+
+  const copyText = (key: string, text: string) => {
+    navigator.clipboard.writeText(text)
+    setCopiedKey(key)
+    setTimeout(() => setCopiedKey(null), 1800)
+  }
+
+  const handleToggleMcp = async () => {
+    setSavingMcp(true)
+    setFeedback(null)
+    setMcpTestMsg(null)
+    try {
+      const next = !mcpEnabled
+      await updateBranding({ mcp_enabled: next })
+      setMcpEnabled(next)
+      setFeedback({
+        type: "ok",
+        text: next
+          ? "MCP Server enabled for Owner. AI agents can now connect via /api/v1/mcp."
+          : "MCP Server disabled. All external MCP agent requests are now blocked.",
+      })
+    } catch (err) {
+      setFeedback({
+        type: "err",
+        text: err instanceof ApiError ? err.message : "Failed to toggle MCP server.",
+      })
+    } finally {
+      setSavingMcp(false)
+    }
+  }
+
+  const handleTestMcp = async () => {
+    setMcpTestMsg("Testing MCP connection...")
+    try {
+      const res = await fetch(mcpEndpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${ownerToken}`,
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+      })
+      const json = (await res.json()) as {
+        result?: { tools?: Array<{ name: string }> }
+        error?: { message: string }
+      }
+      if (json.result?.tools) {
+        setMcpTestMsg(`Connected! ${json.result.tools.length} MCP tools active (${json.result.tools.map((t) => t.name).join(", ")}).`)
+      } else {
+        setMcpTestMsg(`MCP blocked: ${json.error?.message || res.statusText}`)
+      }
+    } catch {
+      setMcpTestMsg("Failed to reach /api/v1/mcp endpoint.")
+    }
+  }
 
   const handleCreateWorkspace = async (e: FormEvent) => {
     e.preventDefault()
@@ -452,6 +531,129 @@ export function SettingsPage() {
             )}
           </div>
         </form>
+      </section>
+
+      {/* Owner-Only Native MCP Server Control */}
+      <section className="rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-semibold text-card-foreground">
+              <Cpu className="h-4 w-4 text-primary" aria-hidden="true" />
+              <span>MCP Server (AI Agent Control)</span>
+              <Badge variant={mcpEnabled ? "default" : "outline"}>
+                {mcpEnabled ? "Enabled" : "Disabled"}
+              </Badge>
+            </h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Let your AI coding agent (Antigravity, Cursor, Claude) bootstrap full Projects, Sprints, Kanban tasks, and PRD Docs via JSON-RPC 2.0. Strictly Owner-only.
+            </p>
+          </div>
+
+          {isOwner ? (
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant={mcpEnabled ? "outline" : "primary"}
+                size="sm"
+                onClick={handleToggleMcp}
+                disabled={savingMcp}
+              >
+                {savingMcp ? "Updating..." : mcpEnabled ? "Disable MCP" : "Enable MCP"}
+              </Button>
+              {mcpEnabled && (
+                <Button type="button" variant="outline" size="sm" onClick={handleTestMcp}>
+                  Test MCP
+                </Button>
+              )}
+            </div>
+          ) : (
+            <Badge variant="outline">Owner only</Badge>
+          )}
+        </div>
+
+        {isOwner && (
+          <div className="mt-4 space-y-3">
+            {mcpTestMsg && (
+              <div className="rounded-xl border border-border bg-background px-3 py-2 text-xs text-foreground">
+                {mcpTestMsg}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div className="space-y-1">
+                <label className="block text-xs font-medium text-foreground">
+                  MCP HTTP Endpoint
+                </label>
+                <div className="flex gap-1.5">
+                  <Input readOnly value={mcpEndpoint} className="font-mono text-xs" />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => copyText("url", mcpEndpoint)}
+                    className="shrink-0 gap-1"
+                  >
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{copiedKey === "url" ? "Copied" : "Copy"}</span>
+                  </Button>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-xs font-medium text-foreground">
+                  Owner Bearer Token
+                </label>
+                <div className="flex gap-1.5">
+                  <div className="relative flex-1">
+                    <Input
+                      readOnly
+                      type={showMcpToken ? "text" : "password"}
+                      value={ownerToken}
+                      className="pr-9 font-mono text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowMcpToken((v) => !v)}
+                      aria-label={showMcpToken ? "Hide token" : "Show token"}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    >
+                      {showMcpToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    </button>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => copyText("token", ownerToken)}
+                    className="shrink-0 gap-1"
+                  >
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{copiedKey === "token" ? "Copied" : "Copy"}</span>
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-foreground">
+                  Client Config (`mcp_config.json`)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => copyText("json", mcpConfigSnippet)}
+                  className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                >
+                  <Copy className="h-3 w-3" aria-hidden="true" />
+                  <span>{copiedKey === "json" ? "Copied config!" : "Copy JSON"}</span>
+                </button>
+              </div>
+              <pre className="overflow-x-auto rounded-xl border border-border bg-background p-3 font-mono text-[11px] text-muted-foreground">
+                {mcpConfigSnippet}
+              </pre>
+            </div>
+          </div>
+        )}
       </section>
     </div>
   )

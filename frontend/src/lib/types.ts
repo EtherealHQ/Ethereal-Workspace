@@ -258,6 +258,7 @@ export interface InstanceBranding {
   console_logo_url?: string | null
   default_theme: string
   sandbox_enabled: boolean
+  mcp_enabled?: boolean
   setup_completed: boolean
   updated_at: string
 }
