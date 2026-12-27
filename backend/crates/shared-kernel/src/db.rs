@@ -77,6 +77,7 @@ pub async fn create_pg_pool(config: &DbConfig) -> Result<PgPool, DomainError> {
 /// Checks database connectivity for `/ready` readiness probes.
 pub async fn check_pg_health(pool: &PgPool) -> Result<(), DomainError> {
     sqlx::query("SELECT 1")
+        .persistent(false)
         .execute(pool)
         .await
         .map(|_| ())
