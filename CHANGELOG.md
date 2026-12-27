@@ -5,6 +5,18 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-27
+
+### Added
+- **Native Owner-Only MCP Server (`POST /api/v1/mcp`, `vercel-adapter/src/mcp.rs`)**:
+  - Full JSON-RPC 2.0 Streamable HTTP MCP server (`initialize`, `tools/list`, `tools/call`) with 9 workspace tools: `list_projects`, `create_project`, `list_tasks`, `create_task`, `move_task`, `create_sprint`, `list_docs`, `create_doc`, and one-shot `setup_project_blueprint` (creates a complete Project + Sprint + starter Epics/Stories/Tasks + linked PRD Doc in a single call).
+  - Strictly restricted to `WorkspaceRole::Owner` and gated behind an Owner-controlled `mcp_enabled` toggle (`20260101000005_mcp_toggle.sql`, disabled by default).
+  - Dedicated **MCP Server (AI Agent Control)** card in `SettingsPage.tsx` with Enable/Disable toggle, Endpoint URL, masked Owner Bearer Token, copyable `mcp_config.json`, and live **Test MCP** button.
+
+### Fixed
+- Separated mobile Bottom Tab Bar (`Overview`, `Projects`, `Wiki`, `Team`, `Settings`) from the mobile Drawer (Workspace Switcher, Projects list, nested Team Wiki tree, Account/Sign Out) to eliminate duplicate navigation.
+- Moved `role="dialog"` from full-screen `fixed inset-0` positioning wrappers onto inner floating cards in `DashboardPage.tsx`, `GlobalCommandPalette.tsx`, and `AppShell.tsx` so Ethereal UI theme CSS no longer paints a solid full-screen backdrop.
+
 ## [1.5.0] - 2026-12-27
 
 ### Added
