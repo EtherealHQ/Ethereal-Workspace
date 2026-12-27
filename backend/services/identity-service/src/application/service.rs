@@ -714,17 +714,34 @@ impl IdentityUseCases {
             .find_user_by_id(ctx.user_id)
             .await?
             .ok_or_else(|| DomainError::NotFound("User not found".into()))?;
-        if !self
-            .hasher
-            .verify_password(&input.current_password, &user.password_hash)?
-        {
-            return Err(DomainError::Unauthorized(
-                "Current password is incorrect".into(),
-            ));
+
+        let otp = input
+            .otp_code
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let curr = input.current_password.as_deref().filter(|s| !s.is_empty());
+
+        match (otp, curr) {
+            (Some(code), _) => {
+                let _ = self
+                    .verify_and_consume_otp(&user.email, "change_password", code)
+                    .await?;
+            }
+            (None, Some(curr_pw)) => {
+                if !self.hasher.verify_password(curr_pw, &user.password_hash)? {
+                    return Err(DomainError::Unauthorized(
+                        "Current password is incorrect".into(),
+                    ));
+                }
+            }
+            (None, None) => {
+                return Err(DomainError::Validation(
+                    "Verify with either a 6-digit Email OTP or your current password".into(),
+                ));
+            }
         }
-        let _ = self
-            .verify_and_consume_otp(&user.email, "change_password", &input.otp_code)
-            .await?;
+
         let next_hash = self.hasher.hash_password(&input.new_password)?;
         let updated = self
             .repo

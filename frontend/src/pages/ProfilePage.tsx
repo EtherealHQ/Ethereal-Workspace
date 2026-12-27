@@ -19,6 +19,7 @@ export function ProfilePage() {
   const { user, activeWorkspace, workspaces, switchWorkspace, changePassword } = useAuth()
   const queryClient = useQueryClient()
 
+  const [verifyMethod, setVerifyMethod] = useState<"otp" | "current">("otp")
   const [currentPassword, setCurrentPassword] = useState("")
   const [newPassword, setNewPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
@@ -90,14 +91,34 @@ export function ProfilePage() {
     e.preventDefault()
     setFeedback(null)
 
-    if (!currentPassword.trim()) {
-      setFeedback({
-        type: "destructive",
-        title: "Current password required",
-        text: "Enter your current or temporary password to continue.",
-      })
-      return
+    if (verifyMethod === "otp") {
+      if (!/^\d{6}$/.test(otpCode.trim())) {
+        setFeedback({
+          type: "destructive",
+          title: "6-digit Email OTP required",
+          text: "Click 'Send OTP to Email' and enter the 6-digit verification code from your inbox.",
+        })
+        return
+      }
+    } else {
+      if (!currentPassword.trim()) {
+        setFeedback({
+          type: "destructive",
+          title: "Current password required",
+          text: "Enter your current password to verify your identity.",
+        })
+        return
+      }
+      if (newPassword === currentPassword) {
+        setFeedback({
+          type: "destructive",
+          title: "Choose a different password",
+          text: "Your new password must be different from your current password.",
+        })
+        return
+      }
     }
+
     if (newPassword.length < 8) {
       setFeedback({
         type: "destructive",
@@ -114,27 +135,14 @@ export function ProfilePage() {
       })
       return
     }
-    if (newPassword === currentPassword) {
-      setFeedback({
-        type: "destructive",
-        title: "Choose a different password",
-        text: "Your new password must be different from your current password.",
-      })
-      return
-    }
-
-    if (!/^\d{6}$/.test(otpCode.trim())) {
-      setFeedback({
-        type: "destructive",
-        title: "6-digit Email OTP required",
-        text: "Click 'Send OTP to Email' and enter the 6-digit verification code from your inbox.",
-      })
-      return
-    }
 
     setSaving(true)
     try {
-      await changePassword(currentPassword, newPassword, otpCode.trim())
+      await changePassword(
+        verifyMethod === "otp"
+          ? { newPassword, otpCode: otpCode.trim() }
+          : { newPassword, currentPassword },
+      )
       setCurrentPassword("")
       setNewPassword("")
       setConfirmPassword("")
@@ -143,7 +151,10 @@ export function ProfilePage() {
       setFeedback({
         type: "success",
         title: "Password updated",
-        text: "Your account password has been verified via email OTP and updated.",
+        text:
+          verifyMethod === "otp"
+            ? "Your password has been verified via Email OTP and updated."
+            : "Your password has been updated and secured.",
       })
     } catch (err) {
       const msg =
@@ -239,78 +250,119 @@ export function ProfilePage() {
         )}
 
         <form onSubmit={handleChangePassword} noValidate className="mt-5 max-w-lg space-y-4">
-          {/* Email OTP Verification Step */}
-          <div className="space-y-2 rounded-xl border border-border bg-background p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-xs font-semibold text-foreground">
-                  Step 1: Email OTP Verification
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  We will send a 6-digit code to <span className="font-medium text-foreground">{user?.email}</span>
-                </p>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={handleSendOtp}
-                disabled={sendingOtp || otpCooldown > 0}
-                className="gap-1.5"
-              >
-                <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>
-                  {sendingOtp
-                    ? "Sending..."
-                    : otpCooldown > 0
-                      ? `Resend in ${otpCooldown}s`
-                      : otpSent
-                        ? "Resend OTP"
-                        : "Send OTP to Email"}
-                </span>
-              </Button>
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="profile-otp" className="block text-xs font-medium text-foreground">
-                6-digit verification code
-              </label>
-              <Input
-                id="profile-otp"
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                value={otpCode}
-                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                placeholder="000000"
-                className="font-mono tracking-[0.25em]"
-              />
-            </div>
+          {/* Verification Method Selector: Email OTP OR Current Password */}
+          <div
+            role="tablist"
+            aria-label="Password verification method"
+            className="grid grid-cols-2 rounded-xl border border-border bg-muted p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={verifyMethod === "otp"}
+              onClick={() => {
+                setVerifyMethod("otp")
+                setFeedback(null)
+              }}
+              className={`min-h-9 rounded-lg text-xs font-medium transition-colors ${
+                verifyMethod === "otp"
+                  ? "bg-card text-card-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Verify via Email OTP
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={verifyMethod === "current"}
+              onClick={() => {
+                setVerifyMethod("current")
+                setFeedback(null)
+              }}
+              className={`min-h-9 rounded-lg text-xs font-medium transition-colors ${
+                verifyMethod === "current"
+                  ? "bg-card text-card-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Verify via Current Password
+            </button>
           </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="profile-curr-pw" className="block text-xs font-medium text-foreground">
-              Current password
-            </label>
-            <div className="relative">
-              <Input
-                id="profile-curr-pw"
-                type={showCurrent ? "text" : "password"}
-                autoComplete="current-password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                placeholder="Enter current or temporary password"
-                className="pr-10"
-              />
-              <button
-                type="button"
-                onClick={() => setShowCurrent((v) => !v)}
-                aria-label={showCurrent ? "Hide current password" : "Show current password"}
-                className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                {showCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
+          {verifyMethod === "otp" ? (
+            <div className="space-y-2 rounded-xl border border-border bg-background p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold text-foreground">
+                    Email OTP Verification
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Send a 6-digit code to <span className="font-medium text-foreground">{user?.email}</span>
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleSendOtp}
+                  disabled={sendingOtp || otpCooldown > 0}
+                  className="gap-1.5"
+                >
+                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {sendingOtp
+                      ? "Sending..."
+                      : otpCooldown > 0
+                        ? `Resend in ${otpCooldown}s`
+                        : otpSent
+                          ? "Resend OTP"
+                          : "Send OTP to Email"}
+                  </span>
+                </Button>
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="profile-otp" className="block text-xs font-medium text-foreground">
+                  6-digit verification code
+                </label>
+                <Input
+                  id="profile-otp"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder="000000"
+                  className="font-mono tracking-[0.25em]"
+                />
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="space-y-1.5">
+              <label htmlFor="profile-curr-pw" className="block text-xs font-medium text-foreground">
+                Current password
+              </label>
+              <div className="relative">
+                <Input
+                  id="profile-curr-pw"
+                  type={showCurrent ? "text" : "password"}
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Enter your current password"
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCurrent((v) => !v)}
+                  aria-label={showCurrent ? "Hide current password" : "Show current password"}
+                  className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  {showCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <label htmlFor="profile-new-pw" className="block text-xs font-medium text-foreground">
