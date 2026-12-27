@@ -49,6 +49,69 @@ pub struct MemberView {
     pub joined_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InstanceBranding {
+    pub app_name: String,
+    pub tagline: String,
+    pub login_logo_url: Option<String>,
+    pub console_logo_url: Option<String>,
+    pub default_theme: String,
+    pub sandbox_enabled: bool,
+    pub setup_completed: bool,
+    pub updated_at: DateTime<Utc>,
+}
+
+impl InstanceBranding {
+    pub fn from_env() -> Self {
+        let app_name = std::env::var("APP_NAME")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "Ethereal Workspace".to_string());
+        let tagline = std::env::var("APP_TAGLINE")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| {
+                "Projects, Kanban boards, and nested team documentation in one place.".to_string()
+            });
+        let shared_logo = std::env::var("APP_LOGO_URL")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let login_logo_url = std::env::var("APP_LOGIN_LOGO_URL")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .or_else(|| shared_logo.clone());
+        let console_logo_url = std::env::var("APP_CONSOLE_LOGO_URL")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .or(shared_logo);
+        let default_theme = std::env::var("DEFAULT_THEME")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "claude".to_string());
+        let sandbox_enabled = std::env::var("ENABLE_SANDBOX_MODE")
+            .ok()
+            .map(|s| !matches!(s.trim().to_ascii_lowercase().as_str(), "false" | "0" | "no"))
+            .unwrap_or(true);
+
+        Self {
+            app_name,
+            tagline,
+            login_logo_url,
+            console_logo_url,
+            default_theme,
+            sandbox_enabled,
+            setup_completed: false,
+            updated_at: Utc::now(),
+        }
+    }
+}
+
 /// Normalizes a workspace name into a URL-safe slug.
 pub fn slugify(input: &str) -> String {
     let mut slug = String::with_capacity(input.len());

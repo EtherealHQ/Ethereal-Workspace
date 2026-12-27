@@ -223,6 +223,17 @@ export interface DocTemplate {
   content_md: string
 }
 
+export interface InstanceBranding {
+  app_name: string
+  tagline: string
+  login_logo_url?: string | null
+  console_logo_url?: string | null
+  default_theme: string
+  sandbox_enabled: boolean
+  setup_completed: boolean
+  updated_at: string
+}
+
 export interface UnifiedSearchResult {
   query: string
   projects: Project[]

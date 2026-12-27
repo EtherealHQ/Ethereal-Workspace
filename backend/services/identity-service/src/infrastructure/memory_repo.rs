@@ -1,5 +1,5 @@
 use crate::domain::{
-    entities::{MemberView, Membership, User, Workspace},
+    entities::{InstanceBranding, MemberView, Membership, User, Workspace},
     repositories::IdentityRepository,
 };
 use async_trait::async_trait;
@@ -12,6 +12,7 @@ struct Store {
     users: HashMap<Uuid, User>,
     workspaces: HashMap<Uuid, Workspace>,
     memberships: Vec<Membership>,
+    branding: Option<InstanceBranding>,
 }
 
 #[derive(Default)]
@@ -205,5 +206,33 @@ impl IdentityRepository for InMemoryIdentityRepository {
             return Err(DomainError::NotFound("Membership not found".into()));
         }
         Ok(())
+    }
+
+    async fn get_branding(&self) -> Result<Option<InstanceBranding>, DomainError> {
+        let guard = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Repository lock poisoned".into()))?;
+        Ok(guard.branding.clone())
+    }
+
+    async fn save_branding(
+        &self,
+        branding: InstanceBranding,
+    ) -> Result<InstanceBranding, DomainError> {
+        let mut guard = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Repository lock poisoned".into()))?;
+        guard.branding = Some(branding.clone());
+        Ok(branding)
+    }
+
+    async fn has_real_users(&self) -> Result<bool, DomainError> {
+        let guard = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Repository lock poisoned".into()))?;
+        Ok(guard.users.values().any(|u| !u.is_sandbox))
     }
 }

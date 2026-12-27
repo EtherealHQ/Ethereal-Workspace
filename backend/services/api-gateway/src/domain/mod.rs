@@ -79,6 +79,8 @@ pub fn resolve_route(subpath: &str) -> Option<RouteResolution> {
     if normalized == "/auth/register"
         || normalized == "/auth/login"
         || normalized == "/auth/sandbox"
+        || normalized == "/branding"
+        || normalized == "/branding/setup"
     {
         return Some(RouteResolution {
             upstream: UpstreamService::Identity,
@@ -96,6 +98,7 @@ pub fn resolve_route(subpath: &str) -> Option<RouteResolution> {
 
     // Protected Identity routes
     if normalized.starts_with("/auth/")
+        || normalized == "/branding/settings"
         || normalized == "/workspaces"
         || normalized.starts_with("/workspaces/")
     {

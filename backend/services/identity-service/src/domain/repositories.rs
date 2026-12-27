@@ -1,4 +1,4 @@
-use crate::domain::entities::{MemberView, Membership, User, Workspace};
+use crate::domain::entities::{InstanceBranding, MemberView, Membership, User, Workspace};
 use async_trait::async_trait;
 use shared_kernel::{DomainError, WorkspaceRole};
 use uuid::Uuid;
@@ -35,6 +35,14 @@ pub trait IdentityRepository: Send + Sync {
     ) -> Result<Membership, DomainError>;
     async fn delete_membership(&self, workspace_id: Uuid, user_id: Uuid)
         -> Result<(), DomainError>;
+
+    // White-label Instance Branding & First-Run Setup
+    async fn get_branding(&self) -> Result<Option<InstanceBranding>, DomainError>;
+    async fn save_branding(
+        &self,
+        branding: InstanceBranding,
+    ) -> Result<InstanceBranding, DomainError>;
+    async fn has_real_users(&self) -> Result<bool, DomainError>;
 }
 
 pub trait PasswordHasher: Send + Sync {

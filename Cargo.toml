@@ -1,0 +1,23 @@
+[package]
+name = "ethereal-workspace-vercel"
+version = "1.4.0"
+edition = "2021"
+license = "MIT"
+
+[[bin]]
+name = "index"
+path = "api/index.rs"
+
+[dependencies]
+axum = { version = "0.8", features = ["macros"] }
+shared-kernel = { path = "backend/crates/shared-kernel" }
+tokio = { version = "1.43", features = ["full"] }
+tower = "0.5"
+tracing = "0.1"
+vercel-adapter = { path = "backend/crates/vercel-adapter" }
+vercel_runtime = { version = "2", features = ["axum"] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = 3
