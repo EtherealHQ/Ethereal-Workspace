@@ -5,6 +5,18 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-27
+
+### Added
+- **Owner MCP Token Generator (`POST /api/v1/auth/mcp-token`, `SettingsPage.tsx`)**:
+  - Generate dedicated Owner-only MCP JWT tokens with selectable expiration: **Daily (24h)**, **Weekly (7d)**, **Monthly (30d)**, or **Non-Expired (never)**, automatically updating the copyable `mcp_config.json` snippet.
+- **2-Mode Password Verification (`ProfilePage.tsx`)**:
+  - Choose between **Verify via Email OTP** (no current password needed) or **Verify via Current Password** on `/profile#security`.
+
+### Fixed
+- **MCP `create_sprint` & `setup_project_blueprint`**: Added optional `start_date` and `end_date` fields to the MCP tool schema & handler with automatic defaults (today and today + 14 days) so AI agents never hit `missing field 'start_date'`.
+- **Supabase Serverless Pooler Stability (`shared-kernel/src/db.rs`)**: Added `min_connections(0)`, `idle_timeout(30s)`, and `max_lifetime(300s)` to `PgPoolOptions` to pair cleanly with Supabase Transaction Pooler (port `6543`) and eliminate `EMAXCONNSESSION` pool exhaustion on Vercel Serverless.
+
 ## [1.7.0] - 2026-12-27
 
 ### Added
