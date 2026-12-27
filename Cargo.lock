@@ -437,7 +437,7 @@ dependencies = [
 
 [[package]]
 name = "docs-service"
-version = "1.11.0"
+version = "1.12.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -497,7 +497,7 @@ dependencies = [
 
 [[package]]
 name = "ethereal-workspace-vercel"
-version = "1.11.0"
+version = "1.12.1"
 dependencies = [
  "axum",
  "shared-kernel",
@@ -1007,7 +1007,7 @@ dependencies = [
 
 [[package]]
 name = "identity-service"
-version = "1.11.0"
+version = "1.12.1"
 dependencies = [
  "argon2",
  "async-trait",
@@ -1454,7 +1454,7 @@ dependencies = [
 
 [[package]]
 name = "project-service"
-version = "1.11.0"
+version = "1.12.1"
 dependencies = [
  "aes-gcm",
  "async-trait",
@@ -1867,7 +1867,7 @@ dependencies = [
 
 [[package]]
 name = "shared-kernel"
-version = "1.11.0"
+version = "1.12.1"
 dependencies = [
  "axum",
  "chrono",
@@ -2617,7 +2617,7 @@ checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "vercel-adapter"
-version = "1.11.0"
+version = "1.12.1"
 dependencies = [
  "axum",
  "chrono",
