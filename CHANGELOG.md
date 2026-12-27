@@ -5,6 +5,26 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-27
+
+### Added
+- **Dedicated Team & Access Control Page (`/team`, `TeamPage.tsx`)**:
+  - Admin/Owner **Account Provisioning** with Email, Full Name, auto-generated or custom **Default Password** (with Show/Hide password toggle), Base Access Tier, and optional **Custom Role**.
+  - **Custom Roles & Segregation of Duties (SoD) RBAC Builder** (`GET/POST/PATCH/DELETE /api/v1/workspaces/{id}/roles` + migration `20260101000004_custom_roles_and_password_policy.sql`) with 10 granular SoD permissions (`team.manage`, `roles.manage`, `branding.manage`, `projects.manage`, `sprints.manage`, `issues.write`, `issues.assign`, `issues.approve`, `docs.write`, `notifications.send`).
+  - **First-Time Login Password Change Prompt** (`must_change_password` + `POST /api/v1/auth/change-password`) alerting newly provisioned teammates to update their temporary password immediately upon signing in.
+- **Persistent Notifications & `@mention` Tagging**:
+  - Persistent `projects.notifications` table (`20260101000003_persistent_notifications.sql`) so workspace notifications and `@mentions` survive serverless cold starts on Vercel.
+  - `@mention` teammate tagging in **Issue Comments** (`TaskDetailDrawer.tsx`) and **Team Wiki Docs** (`DocsPage.tsx`) with instant notification dispatch.
+- **Login & Branding UX**:
+  - Removed public self-registration (`Create account`) in favor of Owner/Admin account provisioning.
+  - Added Show/Hide Password (Eye icon) toggle to `LoginPage.tsx` and password forms.
+  - Dynamic browser tab **Favicon** sync (`BrandingContext.tsx`) and **Mobile Drawer Logo** sync (`AppShell.tsx`).
+  - Hard `ENABLE_SANDBOX_MODE=false` environment kill-switch to hide Sandbox Mode completely in production deployments.
+
+### Fixed
+- Fixed initial theme load bug where `claude` (missing `.css` suffix) failed to load until manually clicked; normalized theme names in `theme.ts` and updated default theme to `claude-plus.css`.
+- Removed `Synced` top-bar pill and eliminated remaining `backdrop-blur-xs` / `bg-black/25` overlays in `AppShell.tsx`.
+
 ## [1.4.0] - 2026-12-27
 
 ### Added
