@@ -76,6 +76,7 @@ impl DocsRepository for PostgresDocsRepository {
         .bind(doc.updated_by)
         .bind(doc.created_at)
         .bind(doc.updated_at)
+        .persistent(false)
         .fetch_one(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
@@ -99,6 +100,7 @@ impl DocsRepository for PostgresDocsRepository {
         )
         .bind(workspace_id)
         .bind(doc_id)
+        .persistent(false)
         .fetch_optional(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
@@ -129,6 +131,7 @@ impl DocsRepository for PostgresDocsRepository {
         .bind(filter.project_id)
         .bind(filter.favorites_only)
         .bind(status_str)
+        .persistent(false)
         .fetch_all(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
@@ -164,6 +167,7 @@ impl DocsRepository for PostgresDocsRepository {
         .bind(doc.version)
         .bind(doc.updated_by)
         .bind(doc.updated_at)
+        .persistent(false)
         .fetch_optional(&self.pool)
         .await
         .map_err(map_sqlx_err)?
@@ -176,6 +180,7 @@ impl DocsRepository for PostgresDocsRepository {
         let res = sqlx::query("DELETE FROM docs.documents WHERE workspace_id = $1 AND id = $2")
             .bind(workspace_id)
             .bind(doc_id)
+            .persistent(false)
             .execute(&self.pool)
             .await
             .map_err(map_sqlx_err)?;
@@ -211,7 +216,7 @@ impl DocsRepository for PostgresDocsRepository {
         .bind(workspace_id)
         .bind(query)
         .bind(limit as i64)
-        .fetch_all(&self.pool)
+        .persistent(false).fetch_all(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
 

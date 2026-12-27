@@ -21,6 +21,7 @@ impl PostgresProjectRepository {
     async fn load_label_ids(&self, task_id: Uuid) -> Result<Vec<Uuid>, DomainError> {
         let rows = sqlx::query("SELECT label_id FROM projects.task_labels WHERE task_id = $1")
             .bind(task_id)
+            .persistent(false)
             .fetch_all(&self.pool)
             .await
             .map_err(map_sqlx_err)?;
@@ -34,6 +35,7 @@ impl PostgresProjectRepository {
     async fn sync_label_ids(&self, task_id: Uuid, label_ids: &[Uuid]) -> Result<(), DomainError> {
         sqlx::query("DELETE FROM projects.task_labels WHERE task_id = $1")
             .bind(task_id)
+            .persistent(false)
             .execute(&self.pool)
             .await
             .map_err(map_sqlx_err)?;
@@ -44,7 +46,7 @@ impl PostgresProjectRepository {
             )
             .bind(task_id)
             .bind(label_id)
-            .execute(&self.pool)
+            .persistent(false).execute(&self.pool)
             .await
             .map_err(map_sqlx_err)?;
         }
@@ -129,7 +131,7 @@ impl ProjectRepository for PostgresProjectRepository {
         .bind(project.created_by)
         .bind(project.created_at)
         .bind(project.updated_at)
-        .fetch_one(&self.pool)
+        .persistent(false).fetch_one(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
         row_to_project(&row)
@@ -149,7 +151,7 @@ impl ProjectRepository for PostgresProjectRepository {
         )
         .bind(workspace_id)
         .bind(project_id)
-        .fetch_optional(&self.pool)
+        .persistent(false).fetch_optional(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
         row.as_ref().map(row_to_project).transpose()
@@ -165,7 +167,7 @@ impl ProjectRepository for PostgresProjectRepository {
             "#,
         )
         .bind(workspace_id)
-        .fetch_all(&self.pool)
+        .persistent(false).fetch_all(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
         rows.iter().map(row_to_project).collect()
@@ -189,7 +191,7 @@ impl ProjectRepository for PostgresProjectRepository {
         .bind(&project.color)
         .bind(project.lead_id)
         .bind(project.updated_at)
-        .fetch_optional(&self.pool)
+        .persistent(false).fetch_optional(&self.pool)
         .await
         .map_err(map_sqlx_err)?
         .ok_or_else(|| DomainError::NotFound("Project not found".into()))?;
@@ -204,6 +206,7 @@ impl ProjectRepository for PostgresProjectRepository {
         let res = sqlx::query("DELETE FROM projects.projects WHERE workspace_id = $1 AND id = $2")
             .bind(workspace_id)
             .bind(project_id)
+            .persistent(false)
             .execute(&self.pool)
             .await
             .map_err(map_sqlx_err)?;
@@ -228,7 +231,7 @@ impl ProjectRepository for PostgresProjectRepository {
         .bind(cycle.end_date)
         .bind(cycle.status.to_string())
         .bind(cycle.created_at)
-        .execute(&self.pool)
+        .persistent(false).execute(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
         Ok(cycle)
@@ -244,7 +247,7 @@ impl ProjectRepository for PostgresProjectRepository {
         )
         .bind(workspace_id)
         .bind(cycle_id)
-        .fetch_optional(&self.pool)
+        .persistent(false).fetch_optional(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
 
@@ -280,6 +283,7 @@ impl ProjectRepository for PostgresProjectRepository {
         .bind(cycle.start_date)
         .bind(cycle.end_date)
         .bind(cycle.status.to_string())
+        .persistent(false)
         .execute(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
@@ -304,6 +308,7 @@ impl ProjectRepository for PostgresProjectRepository {
         )
         .bind(workspace_id)
         .bind(project_id)
+        .persistent(false)
         .fetch_all(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
@@ -334,7 +339,7 @@ impl ProjectRepository for PostgresProjectRepository {
         .bind(&label.name)
         .bind(&label.color)
         .bind(label.created_at)
-        .execute(&self.pool)
+        .persistent(false).execute(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
         Ok(label)
@@ -345,7 +350,7 @@ impl ProjectRepository for PostgresProjectRepository {
             "SELECT id, workspace_id, name, color, created_at FROM projects.labels WHERE workspace_id = $1 ORDER BY name ASC",
         )
         .bind(workspace_id)
-        .fetch_all(&self.pool)
+        .persistent(false).fetch_all(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
 
@@ -372,7 +377,7 @@ impl ProjectRepository for PostgresProjectRepository {
         )
         .bind(workspace_id)
         .bind(project_id)
-        .fetch_one(&self.pool)
+        .persistent(false).fetch_one(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
         let cnt: i64 = row.try_get("cnt").map_err(map_sqlx_err)?;
@@ -409,7 +414,7 @@ impl ProjectRepository for PostgresProjectRepository {
         .bind(task.completed_at)
         .bind(task.created_at)
         .bind(task.updated_at)
-        .execute(&self.pool)
+        .persistent(false).execute(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
 
@@ -433,6 +438,7 @@ impl ProjectRepository for PostgresProjectRepository {
         )
         .bind(workspace_id)
         .bind(task_id)
+        .persistent(false)
         .fetch_optional(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
@@ -486,7 +492,7 @@ impl ProjectRepository for PostgresProjectRepository {
         .bind(priority_str)
         .bind(filter.assignee_id)
         .bind(search_pattern)
-        .fetch_all(&self.pool)
+        .persistent(false).fetch_all(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
 
@@ -529,6 +535,7 @@ impl ProjectRepository for PostgresProjectRepository {
         .bind(task.due_date)
         .bind(task.completed_at)
         .bind(task.updated_at)
+        .persistent(false)
         .execute(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
@@ -544,6 +551,7 @@ impl ProjectRepository for PostgresProjectRepository {
         let res = sqlx::query("DELETE FROM projects.tasks WHERE workspace_id = $1 AND id = $2")
             .bind(workspace_id)
             .bind(task_id)
+            .persistent(false)
             .execute(&self.pool)
             .await
             .map_err(map_sqlx_err)?;
@@ -563,7 +571,7 @@ impl ProjectRepository for PostgresProjectRepository {
         .bind(subtask.is_completed)
         .bind(subtask.position)
         .bind(subtask.created_at)
-        .execute(&self.pool)
+        .persistent(false).execute(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
         Ok(subtask)
@@ -574,7 +582,7 @@ impl ProjectRepository for PostgresProjectRepository {
             "SELECT id, task_id, title, is_completed, position, created_at FROM projects.subtasks WHERE task_id = $1 ORDER BY position ASC, created_at ASC",
         )
         .bind(task_id)
-        .fetch_all(&self.pool)
+        .persistent(false).fetch_all(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
 
@@ -609,6 +617,7 @@ impl ProjectRepository for PostgresProjectRepository {
         .bind(task_id)
         .bind(subtask_id)
         .bind(is_completed)
+        .persistent(false)
         .fetch_optional(&self.pool)
         .await
         .map_err(map_sqlx_err)?
@@ -628,6 +637,7 @@ impl ProjectRepository for PostgresProjectRepository {
         let res = sqlx::query("DELETE FROM projects.subtasks WHERE task_id = $1 AND id = $2")
             .bind(task_id)
             .bind(subtask_id)
+            .persistent(false)
             .execute(&self.pool)
             .await
             .map_err(map_sqlx_err)?;
@@ -647,7 +657,7 @@ impl ProjectRepository for PostgresProjectRepository {
         .bind(&comment.author_name)
         .bind(&comment.body_md)
         .bind(comment.created_at)
-        .execute(&self.pool)
+        .persistent(false).execute(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
         Ok(comment)
@@ -658,7 +668,7 @@ impl ProjectRepository for PostgresProjectRepository {
             "SELECT id, task_id, author_id, author_name, body_md, created_at FROM projects.comments WHERE task_id = $1 ORDER BY created_at ASC",
         )
         .bind(task_id)
-        .fetch_all(&self.pool)
+        .persistent(false).fetch_all(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
 
@@ -692,7 +702,7 @@ impl ProjectRepository for PostgresProjectRepository {
         .bind(item.target_id)
         .bind(&item.target_title)
         .bind(item.created_at)
-        .execute(&self.pool)
+        .persistent(false).execute(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
         Ok(())
@@ -714,7 +724,7 @@ impl ProjectRepository for PostgresProjectRepository {
         )
         .bind(workspace_id)
         .bind(limit as i64)
-        .fetch_all(&self.pool)
+        .persistent(false).fetch_all(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
 
@@ -752,7 +762,7 @@ impl ProjectRepository for PostgresProjectRepository {
         .bind(&record.status)
         .bind(&record.provider)
         .bind(record.sent_at)
-        .execute(&self.pool)
+        .persistent(false).execute(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
         Ok(())
@@ -774,7 +784,7 @@ impl ProjectRepository for PostgresProjectRepository {
         )
         .bind(workspace_id)
         .bind(limit as i64)
-        .fetch_all(&self.pool)
+        .persistent(false).fetch_all(&self.pool)
         .await
         .map_err(map_sqlx_err)?;
 
