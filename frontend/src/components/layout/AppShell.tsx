@@ -486,17 +486,17 @@ export function AppShell() {
 
       {/* Mobile Navigation Drawer */}
       {mobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-50 flex lg:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Mobile navigation"
-        >
+        <div className="fixed inset-0 z-50 flex bg-transparent lg:hidden">
           <div
-            className="fixed inset-0"
+            className="fixed inset-0 bg-transparent"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative z-10 flex w-72 max-w-[85vw] flex-col border-r border-border bg-sidebar text-sidebar-foreground shadow-2xl">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile navigation"
+            className="relative z-10 flex w-72 max-w-[85vw] flex-col border-r border-border bg-sidebar text-sidebar-foreground shadow-2xl"
+          >
             <div className="flex h-14 items-center justify-between border-b border-border px-4">
               <span className="flex items-center gap-2 font-semibold">
                 <BrandLogo variant="console" size="md" />
@@ -829,14 +829,14 @@ export function AppShell() {
 
       {shortcutsOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center px-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Keyboard shortcuts"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-transparent px-4"
           onClick={() => setShortcutsOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-xl"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Keyboard shortcuts"
+            className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-2xl ring-1 ring-border"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-border pb-3">
