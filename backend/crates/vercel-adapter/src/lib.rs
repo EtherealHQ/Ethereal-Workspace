@@ -1,4 +1,9 @@
-use axum::{routing::get, Json, Router};
+pub mod mcp;
+
+use axum::{
+    routing::{get, post},
+    Json, Router,
+};
 use shared_kernel::{ApiResponse, HealthResponse};
 use sqlx::PgPool;
 use tower_http::cors::{Any, CorsLayer};
@@ -39,9 +44,14 @@ fn compose_api_v1(identity: Router, projects: Router, docs: Router) -> Router {
         .merge(projects)
         .merge(docs);
 
+    let mcp_state = mcp::build_mcp_state(api_v1.clone());
+    let mcp_route = Router::new()
+        .route("/mcp", post(mcp::mcp_handler))
+        .with_state(mcp_state);
+
     Router::new()
         .route("/health", get(serverless_health))
-        .nest("/api/v1", api_v1)
+        .nest("/api/v1", api_v1.merge(mcp_route))
         .layer(cors)
 }
 

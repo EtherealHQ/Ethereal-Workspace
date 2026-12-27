@@ -9,6 +9,8 @@ axum.workspace = true
 docs-service = { path = "../../services/docs-service" }
 identity-service = { path = "../../services/identity-service" }
 project-service = { path = "../../services/project-service" }
+serde.workspace = true
+serde_json.workspace = true
 shared-kernel.workspace = true
 sqlx.workspace = true
 tokio.workspace = true

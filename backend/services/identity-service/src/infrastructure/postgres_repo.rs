@@ -481,7 +481,7 @@ impl IdentityRepository for PostgresIdentityRepository {
         let row = sqlx::query(
             r#"
             SELECT app_name, tagline, login_logo_url, console_logo_url, default_theme,
-                   sandbox_enabled, setup_completed, updated_at
+                   sandbox_enabled, mcp_enabled, setup_completed, updated_at
             FROM identity.instance_settings
             WHERE id = 1
             "#,
@@ -498,6 +498,7 @@ impl IdentityRepository for PostgresIdentityRepository {
                 console_logo_url: r.try_get("console_logo_url").map_err(map_sqlx_err)?,
                 default_theme: r.try_get("default_theme").map_err(map_sqlx_err)?,
                 sandbox_enabled: r.try_get("sandbox_enabled").map_err(map_sqlx_err)?,
+                mcp_enabled: r.try_get("mcp_enabled").unwrap_or(false),
                 setup_completed: r.try_get("setup_completed").map_err(map_sqlx_err)?,
                 updated_at: r.try_get("updated_at").map_err(map_sqlx_err)?,
             })),
@@ -512,8 +513,8 @@ impl IdentityRepository for PostgresIdentityRepository {
         let row = sqlx::query(
             r#"
             INSERT INTO identity.instance_settings
-                (id, app_name, tagline, login_logo_url, console_logo_url, default_theme, sandbox_enabled, setup_completed, updated_at)
-            VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8)
+                (id, app_name, tagline, login_logo_url, console_logo_url, default_theme, sandbox_enabled, mcp_enabled, setup_completed, updated_at)
+            VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8, $9)
             ON CONFLICT (id) DO UPDATE SET
                 app_name = EXCLUDED.app_name,
                 tagline = EXCLUDED.tagline,
@@ -521,10 +522,11 @@ impl IdentityRepository for PostgresIdentityRepository {
                 console_logo_url = EXCLUDED.console_logo_url,
                 default_theme = EXCLUDED.default_theme,
                 sandbox_enabled = EXCLUDED.sandbox_enabled,
+                mcp_enabled = EXCLUDED.mcp_enabled,
                 setup_completed = EXCLUDED.setup_completed,
                 updated_at = EXCLUDED.updated_at
             RETURNING app_name, tagline, login_logo_url, console_logo_url, default_theme,
-                      sandbox_enabled, setup_completed, updated_at
+                      sandbox_enabled, mcp_enabled, setup_completed, updated_at
             "#,
         )
         .bind(&branding.app_name)
@@ -533,6 +535,7 @@ impl IdentityRepository for PostgresIdentityRepository {
         .bind(&branding.console_logo_url)
         .bind(&branding.default_theme)
         .bind(branding.sandbox_enabled)
+        .bind(branding.mcp_enabled)
         .bind(branding.setup_completed)
         .bind(branding.updated_at)
         .fetch_one(&self.pool)
@@ -546,6 +549,7 @@ impl IdentityRepository for PostgresIdentityRepository {
             console_logo_url: row.try_get("console_logo_url").map_err(map_sqlx_err)?,
             default_theme: row.try_get("default_theme").map_err(map_sqlx_err)?,
             sandbox_enabled: row.try_get("sandbox_enabled").map_err(map_sqlx_err)?,
+            mcp_enabled: row.try_get("mcp_enabled").unwrap_or(false),
             setup_completed: row.try_get("setup_completed").map_err(map_sqlx_err)?,
             updated_at: row.try_get("updated_at").map_err(map_sqlx_err)?,
         })

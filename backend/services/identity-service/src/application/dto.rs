@@ -139,6 +139,7 @@ pub struct UpdateBrandingInput {
     pub console_logo_url: Option<String>,
     pub default_theme: Option<String>,
     pub sandbox_enabled: Option<bool>,
+    pub mcp_enabled: Option<bool>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

@@ -767,6 +767,14 @@ impl IdentityUseCases {
         if let Some(sandbox_enabled) = input.sandbox_enabled {
             current.sandbox_enabled = sandbox_enabled;
         }
+        if let Some(mcp_enabled) = input.mcp_enabled {
+            if ctx.role != WorkspaceRole::Owner {
+                return Err(DomainError::Forbidden(
+                    "Only the workspace Owner can enable or disable the MCP server".into(),
+                ));
+            }
+            current.mcp_enabled = mcp_enabled;
+        }
         current.setup_completed = true;
         current.updated_at = Utc::now();
 
@@ -829,6 +837,7 @@ impl IdentityUseCases {
                 .filter(|s| !s.is_empty())
                 .unwrap_or(current.default_theme),
             sandbox_enabled: input.sandbox_enabled.unwrap_or(current.sandbox_enabled),
+            mcp_enabled: current.mcp_enabled,
             setup_completed: true,
             updated_at: Utc::now(),
         };
