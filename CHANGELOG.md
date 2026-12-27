@@ -5,6 +5,11 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.12.1] - 2026-12-28
+
+### Fixed
+- **Clean Production UI Copy (`NotificationBellPopover.tsx`, `StoragePage.tsx`, `ProfilePage.tsx`, `LoginPage.tsx`, `storage.rs`)**: Replaced raw developer environment variable and infrastructure hints (`RESEND_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `.env`, `Vercel Environment Variables`, `API gateway`) with clean user-facing product copy.
+
 ## [1.12.0] - 2026-12-28
 
 ### Added
