@@ -17,6 +17,7 @@ pub fn api_router(use_cases: IdentityUseCases) -> Router {
         .route("/auth/login", post(handlers::login))
         .route("/auth/sandbox", post(handlers::start_sandbox))
         .route("/auth/me", get(handlers::get_me))
+        .route("/auth/change-password", post(handlers::change_password))
         .route(
             "/workspaces",
             get(handlers::list_workspaces).post(handlers::create_workspace),
@@ -29,6 +30,14 @@ pub fn api_router(use_cases: IdentityUseCases) -> Router {
         .route(
             "/workspaces/{workspace_id}/members/{user_id}",
             patch(handlers::update_member_role).delete(handlers::remove_member),
+        )
+        .route(
+            "/workspaces/{workspace_id}/roles",
+            get(handlers::list_custom_roles).post(handlers::create_custom_role),
+        )
+        .route(
+            "/workspaces/{workspace_id}/roles/{role_id}",
+            patch(handlers::update_custom_role).delete(handlers::delete_custom_role),
         )
         .layer(TraceLayer::new_for_http())
         .with_state(use_cases)

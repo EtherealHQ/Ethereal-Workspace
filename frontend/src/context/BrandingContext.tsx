@@ -10,10 +10,25 @@ const DEFAULT_BRANDING: InstanceBranding = {
     "Projects, Kanban boards, and nested team documentation in one place.",
   login_logo_url: (import.meta.env.VITE_APP_LOGO_URL as string | undefined)?.trim() || null,
   console_logo_url: (import.meta.env.VITE_APP_LOGO_URL as string | undefined)?.trim() || null,
-  default_theme: (import.meta.env.VITE_DEFAULT_THEME as string | undefined)?.trim() || "claude",
+  default_theme:
+    (import.meta.env.VITE_DEFAULT_THEME as string | undefined)?.trim() || "claude-plus.css",
   sandbox_enabled: (import.meta.env.VITE_ENABLE_SANDBOX_MODE as string | undefined) !== "false",
   setup_completed: true,
   updated_at: new Date().toISOString(),
+}
+
+function updateDocumentFavicon(url: string | null | undefined) {
+  if (typeof document === "undefined" || !url) return
+  const rels = ["icon", "shortcut icon", "apple-touch-icon"]
+  for (const rel of rels) {
+    let link = document.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null
+    if (!link) {
+      link = document.createElement("link")
+      link.rel = rel
+      document.head.appendChild(link)
+    }
+    link.href = url
+  }
 }
 
 interface BrandingContextValue {
@@ -40,8 +55,9 @@ export function BrandingProvider({ children }: { children: React.ReactNode }) {
     try {
       const data = await apiRequest<InstanceBranding>("/branding")
       setBranding(data)
-      if (!localStorage.getItem("ethereal.color.theme") && data.default_theme) {
-        applyColorTheme(data.default_theme)
+      const savedTheme = localStorage.getItem("ethereal-color-theme")
+      if (!savedTheme || savedTheme === "claude") {
+        applyColorTheme(data.default_theme || "claude-plus.css")
       }
     } catch {
       // Keep env fallback if API is offline
@@ -56,7 +72,11 @@ export function BrandingProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     document.title = branding.app_name || "Ethereal Workspace"
-  }, [branding.app_name])
+    const faviconUrl = branding.console_logo_url || branding.login_logo_url
+    if (faviconUrl) {
+      updateDocumentFavicon(faviconUrl)
+    }
+  }, [branding.app_name, branding.console_logo_url, branding.login_logo_url])
 
   const updateBranding = useCallback(
     async (patch: {

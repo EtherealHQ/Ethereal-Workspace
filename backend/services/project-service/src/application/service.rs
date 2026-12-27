@@ -31,8 +31,15 @@ impl ProjectUseCases {
         }
     }
 
-    pub fn list_notifications(&self, ctx: &RequestContext) -> Vec<SentEmailRecord> {
-        self.email.list_for_workspace(ctx.workspace_id, 40)
+    pub async fn list_notifications(
+        &self,
+        ctx: &RequestContext,
+    ) -> Result<Vec<SentEmailRecord>, DomainError> {
+        let mut persisted = self.repo.list_notifications(ctx.workspace_id, 40).await?;
+        if persisted.is_empty() {
+            persisted = self.email.list_for_workspace(ctx.workspace_id, 40);
+        }
+        Ok(persisted)
     }
 
     pub async fn send_notification_email(
@@ -41,6 +48,7 @@ impl ProjectUseCases {
         to: String,
         subject: String,
         body_text: String,
+        event_type: Option<String>,
     ) -> Result<SentEmailRecord, DomainError> {
         Self::require_write(ctx)?;
         if !to.contains('@') {
@@ -51,16 +59,21 @@ impl ProjectUseCases {
         if subject.trim().is_empty() {
             return Err(DomainError::Validation("Email subject is required".into()));
         }
-        Ok(self
+        let rec = self
             .email
             .send(EmailMessage {
                 workspace_id: ctx.workspace_id,
                 to: to.trim().to_string(),
                 subject: subject.trim().to_string(),
                 body_text,
-                event_type: "manual_notification".into(),
+                event_type: event_type
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| "manual_notification".into()),
             })
-            .await)
+            .await;
+        let _ = self.repo.record_notification(rec.clone()).await;
+        Ok(rec)
     }
 
     pub fn jwt_service(&self) -> &JwtService {

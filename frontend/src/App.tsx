@@ -8,6 +8,7 @@ import { DashboardPage } from "@/pages/DashboardPage"
 import { ProjectsPage } from "@/pages/ProjectsPage"
 import { ProjectBoardPage } from "@/pages/ProjectBoardPage"
 import { DocsPage } from "@/pages/DocsPage"
+import { TeamPage } from "@/pages/TeamPage"
 import { SettingsPage } from "@/pages/SettingsPage"
 
 const queryClient = new QueryClient({
@@ -53,6 +54,7 @@ export function App() {
                 <Route path="/projects/:projectId" element={<ProjectBoardPage />} />
                 <Route path="/docs" element={<DocsPage />} />
                 <Route path="/docs/:docId" element={<DocsPage />} />
+                <Route path="/team" element={<TeamPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />

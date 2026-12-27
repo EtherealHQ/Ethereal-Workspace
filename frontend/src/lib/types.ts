@@ -24,6 +24,7 @@ export interface UserDto {
   full_name: string
   avatar_url?: string | null
   is_sandbox: boolean
+  must_change_password?: boolean
   created_at: string
 }
 
@@ -45,6 +46,30 @@ export interface AuthResponse {
   workspaces: WorkspaceSummaryDto[]
 }
 
+export interface CustomRole {
+  id: string
+  workspace_id: string
+  slug: string
+  name: string
+  description: string
+  permissions: string[]
+  is_system: boolean
+  created_at: string
+}
+
+export const SOD_PERMISSIONS = [
+  { key: "team.manage", label: "Manage Team & Provision Accounts", group: "Identity & SoD" },
+  { key: "roles.manage", label: "Create & Edit Custom Roles (SoD)", group: "Identity & SoD" },
+  { key: "branding.manage", label: "Manage White-Label Branding & Logos", group: "Administration" },
+  { key: "projects.manage", label: "Create & Archive Projects", group: "Delivery" },
+  { key: "sprints.manage", label: "Start, Edit & Complete Sprints", group: "Delivery" },
+  { key: "issues.write", label: "Create, Edit & Move Kanban Issues", group: "Execution" },
+  { key: "issues.assign", label: "Assign Issues to Teammates", group: "Execution" },
+  { key: "issues.approve", label: "Approve & Verify In Review -> Done (SoD)", group: "Quality & SoD" },
+  { key: "docs.write", label: "Create & Edit Team Wiki Docs", group: "Knowledge" },
+  { key: "notifications.send", label: "Send Workspace Emails & Mentions", group: "Communication" },
+] as const
+
 export interface MemberView {
   membership_id: string
   workspace_id: string
@@ -53,6 +78,9 @@ export interface MemberView {
   full_name: string
   avatar_url?: string | null
   role: WorkspaceRole
+  custom_role_id?: string | null
+  custom_role_name?: string | null
+  permissions?: string[]
   joined_at: string
 }
 

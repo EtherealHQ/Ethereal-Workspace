@@ -23,14 +23,15 @@ pub struct SendNotificationInput {
     pub to: String,
     pub subject: String,
     pub body_text: String,
+    pub event_type: Option<String>,
 }
 
 pub async fn list_notifications(
     State(uc): State<ProjectUseCases>,
     AuthContext(ctx): AuthContext,
-) -> Json<ApiResponse<Vec<SentEmailRecord>>> {
-    let list = uc.list_notifications(&ctx);
-    Json(ApiResponse::ok(list).with_request_id(ctx.request_id))
+) -> Result<Json<ApiResponse<Vec<SentEmailRecord>>>, DomainError> {
+    let list = uc.list_notifications(&ctx).await?;
+    Ok(Json(ApiResponse::ok(list).with_request_id(ctx.request_id)))
 }
 
 pub async fn send_notification(
@@ -39,7 +40,13 @@ pub async fn send_notification(
     Json(input): Json<SendNotificationInput>,
 ) -> Result<impl IntoResponse, DomainError> {
     let rec = uc
-        .send_notification_email(&ctx, input.to, input.subject, input.body_text)
+        .send_notification_email(
+            &ctx,
+            input.to,
+            input.subject,
+            input.body_text,
+            input.event_type,
+        )
         .await?;
     Ok(ApiResponse::ok(rec)
         .with_request_id(ctx.request_id)

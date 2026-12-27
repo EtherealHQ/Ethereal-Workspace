@@ -2,7 +2,7 @@ use crate::domain::entities::{
     ActivityItem, Comment, Cycle, Label, Project, Subtask, Task, TaskFilter,
 };
 use async_trait::async_trait;
-use shared_kernel::DomainError;
+use shared_kernel::{DomainError, SentEmailRecord};
 use uuid::Uuid;
 
 #[async_trait]
@@ -79,4 +79,12 @@ pub trait ProjectRepository: Send + Sync {
         workspace_id: Uuid,
         limit: usize,
     ) -> Result<Vec<ActivityItem>, DomainError>;
+
+    // Persistent Notifications
+    async fn record_notification(&self, record: SentEmailRecord) -> Result<(), DomainError>;
+    async fn list_notifications(
+        &self,
+        workspace_id: Uuid,
+        limit: usize,
+    ) -> Result<Vec<SentEmailRecord>, DomainError>;
 }
