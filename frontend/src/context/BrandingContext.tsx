@@ -49,20 +49,37 @@ interface BrandingContextValue {
 
 const BrandingContext = createContext<BrandingContextValue | null>(null)
 
+const BRANDING_CACHE_KEY = "ethereal.branding.cache.v1"
+
+function loadCachedBranding(): InstanceBranding {
+  try {
+    const raw = localStorage.getItem(BRANDING_CACHE_KEY)
+    if (raw) return JSON.parse(raw) as InstanceBranding
+  } catch {
+    // ignore
+  }
+  return DEFAULT_BRANDING
+}
+
 export function BrandingProvider({ children }: { children: React.ReactNode }) {
-  const [branding, setBranding] = useState<InstanceBranding>(DEFAULT_BRANDING)
+  const [branding, setBranding] = useState<InstanceBranding>(() => loadCachedBranding())
   const [isLoading, setIsLoading] = useState(true)
 
   const refreshBranding = useCallback(async () => {
     try {
       const data = await apiRequest<InstanceBranding>("/branding")
       setBranding(data)
+      try {
+        localStorage.setItem(BRANDING_CACHE_KEY, JSON.stringify(data))
+      } catch {
+        // ignore quota errors
+      }
       const savedTheme = localStorage.getItem("ethereal-color-theme")
       if (!savedTheme || savedTheme === "claude") {
         applyColorTheme(data.default_theme || "claude-plus.css")
       }
     } catch {
-      // Keep env fallback if API is offline
+      // Keep cached/env fallback if API is offline
     } finally {
       setIsLoading(false)
     }

@@ -5,6 +5,13 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-27
+
+### Fixed
+- **Mobile Responsive Layout (`AppShell.tsx`, `globals.css`)**: Collapsed the Top Bar Search button to a compact `36px` icon on mobile (`< sm`) and enforced `overflow-x-hidden max-w-full` across `html`, `body`, and `AppShell` so nothing clips or overflows on narrow mobile screens.
+- **Session Persistence on Refresh (`AuthContext.tsx`)**: Enabled optimistic instant boot from `localStorage` session and restricted auto-logout strictly to genuine `401 Unauthorized` responses so transient mobile network blips or cold starts never kick users back to `/login`.
+- **Instant Stale-While-Revalidate Caching (`App.tsx`, `BrandingContext.tsx`)**: Added 15-minute `localStorage` React Query cache hydration (`staleTime: 60s`, `gcTime: 30m`, `refetchOnWindowFocus: false`) plus cached instance branding so page refreshes and tab switches render in `0ms` while refreshing silently in the background.
+
 ## [1.9.1] - 2026-12-27
 
 ### Fixed

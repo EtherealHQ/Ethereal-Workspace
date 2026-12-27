@@ -240,7 +240,7 @@ export function AppShell() {
     .toUpperCase()
 
   return (
-    <div className="flex min-h-screen bg-background text-foreground">
+    <div className="flex min-h-screen w-full max-w-full overflow-x-hidden bg-background text-foreground">
       {/* Unified Notion + Linear Desktop Sidebar */}
       <aside
         aria-label="Primary sidebar"
@@ -666,13 +666,13 @@ export function AppShell() {
         )}
 
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-background px-4 sm:px-6">
-          <div className="flex items-center gap-2">
+        <header className="sticky top-0 z-30 flex h-14 w-full max-w-full items-center justify-between gap-2 border-b border-border bg-background px-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-foreground hover:bg-muted lg:hidden"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-foreground hover:bg-muted lg:hidden"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -681,11 +681,11 @@ export function AppShell() {
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Open global search"
-              className="flex h-9 w-48 items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 text-xs text-muted-foreground hover:border-ring hover:text-foreground sm:w-72"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-xs text-muted-foreground hover:border-ring hover:text-foreground sm:w-64 sm:justify-between sm:gap-2 sm:px-3"
             >
               <span className="flex items-center gap-2 truncate">
-                <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">Search issues, projects, wiki...</span>
+                <Search className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                <span className="hidden truncate sm:inline">Search issues, projects, wiki...</span>
               </span>
               <kbd className="hidden rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline">
                 Ctrl K
@@ -693,7 +693,7 @@ export function AppShell() {
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setShortcutsOpen(true)}
