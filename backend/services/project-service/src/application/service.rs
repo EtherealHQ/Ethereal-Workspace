@@ -777,12 +777,12 @@ impl ProjectUseCases {
         &self,
         ctx: &RequestContext,
     ) -> Result<DashboardSummary, DomainError> {
-        let projects = self.repo.list_projects(ctx.workspace_id).await?;
-        let all_tasks = self
-            .repo
-            .list_tasks(ctx.workspace_id, &TaskFilter::default())
-            .await?;
-        let recent_activity = self.repo.list_recent_activity(ctx.workspace_id, 15).await?;
+        let default_filter = TaskFilter::default();
+        let (projects, all_tasks, recent_activity) = tokio::try_join!(
+            self.repo.list_projects(ctx.workspace_id),
+            self.repo.list_tasks(ctx.workspace_id, &default_filter),
+            self.repo.list_recent_activity(ctx.workspace_id, 15),
+        )?;
 
         let active_projects = projects
             .iter()

@@ -15,6 +15,7 @@ import {
   Trash2,
   Type,
 } from "lucide-react"
+import { renderInlineMarkdown } from "@/components/docs/MarkdownRenderer"
 
 export type BlockType =
   | "paragraph"
@@ -200,7 +201,15 @@ export function NotionBlockEditor({
   const [slashBlockId, setSlashBlockId] = useState<string | null>(null)
   const [slashFilter, setSlashFilter] = useState("")
   const [draggedId, setDraggedId] = useState<string | null>(null)
+  const [focusedBlockId, setFocusedBlockId] = useState<string | null>(null)
   const inputRefs = useRef<Record<string, HTMLInputElement | HTMLTextAreaElement | null>>({})
+
+  const focusBlockInput = (id: string) => {
+    setFocusedBlockId(id)
+    requestAnimationFrame(() => {
+      inputRefs.current[id]?.focus()
+    })
+  }
 
   useEffect(() => {
     setBlocks(markdownToBlocks(initialMarkdown))
@@ -368,48 +377,90 @@ export function NotionBlockEditor({
                   <hr className="flex-1 border-border" />
                 </div>
               ) : block.type === "h1" ? (
-                <input
-                  ref={(el) => {
-                    inputRefs.current[block.id] = el
-                  }}
-                  type="text"
-                  value={block.text}
-                  onChange={(e) => handleTextChange(block, e.target.value)}
-                  onKeyDown={(e) => handleKeyDown(e, block)}
-                  placeholder="Heading 1"
-                  className="w-full bg-transparent py-1 text-2xl font-bold tracking-tight text-foreground placeholder:text-muted-foreground/50 focus:outline-none"
-                />
+                focusedBlockId === block.id || !block.text ? (
+                  <textarea
+                    ref={(el) => {
+                      inputRefs.current[block.id] = el
+                    }}
+                    rows={Math.max(1, Math.ceil((block.text.length || 1) / 48))}
+                    value={block.text}
+                    onFocus={() => setFocusedBlockId(block.id)}
+                    onBlur={() => setFocusedBlockId((cur) => (cur === block.id ? null : cur))}
+                    onChange={(e) => handleTextChange(block, e.target.value)}
+                    onKeyDown={(e) => handleKeyDown(e, block)}
+                    placeholder="Heading 1"
+                    className="w-full resize-none bg-transparent py-1 text-2xl font-bold tracking-tight text-foreground placeholder:text-muted-foreground/50 focus:outline-none"
+                  />
+                ) : (
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => focusBlockInput(block.id)}
+                    onKeyDown={(e) => e.key === "Enter" && focusBlockInput(block.id)}
+                    className="cursor-text break-words py-1 text-2xl font-bold tracking-tight text-foreground"
+                  >
+                    {renderInlineMarkdown(block.text)}
+                  </div>
+                )
               ) : block.type === "h2" ? (
-                <input
-                  ref={(el) => {
-                    inputRefs.current[block.id] = el
-                  }}
-                  type="text"
-                  value={block.text}
-                  onChange={(e) => handleTextChange(block, e.target.value)}
-                  onKeyDown={(e) => handleKeyDown(e, block)}
-                  placeholder="Heading 2"
-                  className="w-full bg-transparent py-1 text-xl font-semibold tracking-tight text-foreground placeholder:text-muted-foreground/50 focus:outline-none"
-                />
+                focusedBlockId === block.id || !block.text ? (
+                  <textarea
+                    ref={(el) => {
+                      inputRefs.current[block.id] = el
+                    }}
+                    rows={Math.max(1, Math.ceil((block.text.length || 1) / 56))}
+                    value={block.text}
+                    onFocus={() => setFocusedBlockId(block.id)}
+                    onBlur={() => setFocusedBlockId((cur) => (cur === block.id ? null : cur))}
+                    onChange={(e) => handleTextChange(block, e.target.value)}
+                    onKeyDown={(e) => handleKeyDown(e, block)}
+                    placeholder="Heading 2"
+                    className="w-full resize-none bg-transparent py-1 text-xl font-semibold tracking-tight text-foreground placeholder:text-muted-foreground/50 focus:outline-none"
+                  />
+                ) : (
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => focusBlockInput(block.id)}
+                    onKeyDown={(e) => e.key === "Enter" && focusBlockInput(block.id)}
+                    className="cursor-text break-words py-1 text-xl font-semibold tracking-tight text-foreground"
+                  >
+                    {renderInlineMarkdown(block.text)}
+                  </div>
+                )
               ) : block.type === "h3" ? (
-                <input
-                  ref={(el) => {
-                    inputRefs.current[block.id] = el
-                  }}
-                  type="text"
-                  value={block.text}
-                  onChange={(e) => handleTextChange(block, e.target.value)}
-                  onKeyDown={(e) => handleKeyDown(e, block)}
-                  placeholder="Heading 3"
-                  className="w-full bg-transparent py-0.5 text-base font-semibold text-foreground placeholder:text-muted-foreground/50 focus:outline-none"
-                />
+                focusedBlockId === block.id || !block.text ? (
+                  <textarea
+                    ref={(el) => {
+                      inputRefs.current[block.id] = el
+                    }}
+                    rows={Math.max(1, Math.ceil((block.text.length || 1) / 68))}
+                    value={block.text}
+                    onFocus={() => setFocusedBlockId(block.id)}
+                    onBlur={() => setFocusedBlockId((cur) => (cur === block.id ? null : cur))}
+                    onChange={(e) => handleTextChange(block, e.target.value)}
+                    onKeyDown={(e) => handleKeyDown(e, block)}
+                    placeholder="Heading 3"
+                    className="w-full resize-none bg-transparent py-0.5 text-base font-semibold text-foreground placeholder:text-muted-foreground/50 focus:outline-none"
+                  />
+                ) : (
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => focusBlockInput(block.id)}
+                    onKeyDown={(e) => e.key === "Enter" && focusBlockInput(block.id)}
+                    className="cursor-text break-words py-0.5 text-base font-semibold text-foreground"
+                  >
+                    {renderInlineMarkdown(block.text)}
+                  </div>
+                )
               ) : block.type === "todo" ? (
-                <div className="flex items-center gap-2.5 py-0.5">
+                <div className="flex items-start gap-2.5 py-0.5">
                   <button
                     type="button"
                     onClick={() => updateBlock(block.id, { checked: !block.checked })}
                     aria-label={block.checked ? "Mark incomplete" : "Mark complete"}
-                    className="shrink-0 text-primary"
+                    className="mt-1 shrink-0 text-primary"
                   >
                     {block.checked ? (
                       <CheckSquare className="h-4 w-4" aria-hidden="true" />
@@ -417,36 +468,69 @@ export function NotionBlockEditor({
                       <Square className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                     )}
                   </button>
-                  <input
-                    ref={(el) => {
-                      inputRefs.current[block.id] = el
-                    }}
-                    type="text"
-                    value={block.text}
-                    onChange={(e) => handleTextChange(block, e.target.value)}
-                    onKeyDown={(e) => handleKeyDown(e, block)}
-                    placeholder="To-do item..."
-                    className={`w-full bg-transparent text-sm focus:outline-none ${
-                      block.checked
-                        ? "line-through text-muted-foreground"
-                        : "text-foreground placeholder:text-muted-foreground/50"
-                    }`}
-                  />
+                  {focusedBlockId === block.id || !block.text ? (
+                    <textarea
+                      ref={(el) => {
+                        inputRefs.current[block.id] = el
+                      }}
+                      rows={Math.max(1, Math.ceil((block.text.length || 1) / 76))}
+                      value={block.text}
+                      onFocus={() => setFocusedBlockId(block.id)}
+                      onBlur={() => setFocusedBlockId((cur) => (cur === block.id ? null : cur))}
+                      onChange={(e) => handleTextChange(block, e.target.value)}
+                      onKeyDown={(e) => handleKeyDown(e, block)}
+                      placeholder="To-do item..."
+                      className={`w-full resize-none bg-transparent text-sm leading-relaxed focus:outline-none ${
+                        block.checked
+                          ? "line-through text-muted-foreground"
+                          : "text-foreground placeholder:text-muted-foreground/50"
+                      }`}
+                    />
+                  ) : (
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => focusBlockInput(block.id)}
+                      onKeyDown={(e) => e.key === "Enter" && focusBlockInput(block.id)}
+                      className={`min-w-0 flex-1 cursor-text break-words text-sm leading-relaxed ${
+                        block.checked ? "line-through text-muted-foreground" : "text-foreground"
+                      }`}
+                    >
+                      {renderInlineMarkdown(block.text)}
+                    </div>
+                  )}
                 </div>
               ) : block.type === "bullet" ? (
-                <div className="flex items-center gap-2.5 py-0.5">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-foreground/70" aria-hidden="true" />
-                  <input
-                    ref={(el) => {
-                      inputRefs.current[block.id] = el
-                    }}
-                    type="text"
-                    value={block.text}
-                    onChange={(e) => handleTextChange(block, e.target.value)}
-                    onKeyDown={(e) => handleKeyDown(e, block)}
-                    placeholder="List item..."
-                    className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none"
+                <div className="flex items-start gap-2.5 py-0.5">
+                  <span
+                    className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary/70"
+                    aria-hidden="true"
                   />
+                  {focusedBlockId === block.id || !block.text ? (
+                    <textarea
+                      ref={(el) => {
+                        inputRefs.current[block.id] = el
+                      }}
+                      rows={Math.max(1, Math.ceil((block.text.length || 1) / 76))}
+                      value={block.text}
+                      onFocus={() => setFocusedBlockId(block.id)}
+                      onBlur={() => setFocusedBlockId((cur) => (cur === block.id ? null : cur))}
+                      onChange={(e) => handleTextChange(block, e.target.value)}
+                      onKeyDown={(e) => handleKeyDown(e, block)}
+                      placeholder="List item..."
+                      className="w-full resize-none bg-transparent text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/50 focus:outline-none"
+                    />
+                  ) : (
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => focusBlockInput(block.id)}
+                      onKeyDown={(e) => e.key === "Enter" && focusBlockInput(block.id)}
+                      className="min-w-0 flex-1 cursor-text break-words text-sm leading-relaxed text-foreground"
+                    >
+                      {renderInlineMarkdown(block.text)}
+                    </div>
+                  )}
                 </div>
               ) : block.type === "callout" ? (
                 <div className="my-1 flex items-start gap-3 rounded-xl border border-border bg-muted/50 px-4 py-3">
@@ -500,18 +584,30 @@ export function NotionBlockEditor({
                     className="w-full resize-y bg-transparent font-mono text-xs leading-relaxed text-foreground placeholder:text-muted-foreground/50 focus:outline-none"
                   />
                 </div>
-              ) : (
-                <input
+              ) : focusedBlockId === block.id || !block.text ? (
+                <textarea
                   ref={(el) => {
                     inputRefs.current[block.id] = el
                   }}
-                  type="text"
+                  rows={Math.max(1, Math.ceil((block.text.length || 1) / 80))}
                   value={block.text}
+                  onFocus={() => setFocusedBlockId(block.id)}
+                  onBlur={() => setFocusedBlockId((cur) => (cur === block.id ? null : cur))}
                   onChange={(e) => handleTextChange(block, e.target.value)}
                   onKeyDown={(e) => handleKeyDown(e, block)}
                   placeholder="Type '/' for commands, or start writing..."
-                  className="w-full bg-transparent py-1 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/45 focus:outline-none"
+                  className="w-full resize-none bg-transparent py-1 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/45 focus:outline-none"
                 />
+              ) : (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => focusBlockInput(block.id)}
+                  onKeyDown={(e) => e.key === "Enter" && focusBlockInput(block.id)}
+                  className="cursor-text break-words py-1 text-sm leading-relaxed text-foreground"
+                >
+                  {renderInlineMarkdown(block.text)}
+                </div>
               )}
 
               {/* Floating Notion Slash Command Picker */}

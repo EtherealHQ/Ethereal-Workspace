@@ -5,6 +5,7 @@ import {
   BookOpen,
   Code2,
   Download,
+  Eye,
   FileCode2,
   FileText,
   FolderKanban,
@@ -26,6 +27,7 @@ import { useToast } from "@/context/ToastContext"
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog"
 import { apiRequest, ApiError } from "@/lib/api"
 import { NotionBlockEditor } from "@/components/docs/NotionBlockEditor"
+import { MarkdownPreview } from "@/components/docs/MarkdownRenderer"
 import type {
   DocDetailView,
   DocStatus,
@@ -67,7 +69,7 @@ export function DocsPage() {
   const [projectId, setProjectId] = useState<string>("")
   const [tagsText, setTagsText] = useState("")
   const [coverUrl, setCoverUrl] = useState<string | null>(null)
-  const [editorMode, setEditorMode] = useState<"blocks" | "markdown">("blocks")
+  const [editorMode, setEditorMode] = useState<"preview" | "blocks" | "markdown">("preview")
   const [saveState, setSaveState] = useState<"saved" | "dirty" | "saving" | "conflict">("saved")
   const [coverMenuOpen, setCoverMenuOpen] = useState(false)
   const [fullWidth, setFullWidth] = useState(false)
@@ -297,6 +299,18 @@ export function DocsPage() {
           </Badge>
 
           <div className="inline-flex rounded-lg border border-border bg-muted p-0.5">
+            <button
+              type="button"
+              onClick={() => setEditorMode("preview")}
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs ${
+                editorMode === "preview"
+                  ? "bg-card text-card-foreground font-medium"
+                  : "text-muted-foreground"
+              }`}
+            >
+              <Eye className="h-3 w-3" aria-hidden="true" />
+              <span>Preview</span>
+            </button>
             <button
               type="button"
               onClick={() => setEditorMode("blocks")}
@@ -594,9 +608,11 @@ export function DocsPage() {
           />
         </div>
 
-        {/* True Notion Interactive Block Canvas OR Raw Markdown */}
+        {/* True Notion Rich Reader, Interactive Block Canvas, OR Raw Markdown */}
         <div className="min-h-80 pt-1">
-          {editorMode === "blocks" ? (
+          {editorMode === "preview" ? (
+            <MarkdownPreview markdown={content} />
+          ) : editorMode === "blocks" ? (
             <NotionBlockEditor
               docKey={docDetail.document.id}
               initialMarkdown={content}
