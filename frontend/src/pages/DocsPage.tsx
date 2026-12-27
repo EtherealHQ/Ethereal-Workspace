@@ -36,6 +36,7 @@ import type {
   DocumentItem,
   MemberView,
   Project,
+  StorageAsset,
 } from "@/lib/types"
 
 const COVER_PRESETS: Array<{ label: string; value: string | null }> = [
@@ -72,8 +73,15 @@ export function DocsPage() {
   const [editorMode, setEditorMode] = useState<"preview" | "blocks" | "markdown">("preview")
   const [saveState, setSaveState] = useState<"saved" | "dirty" | "saving" | "conflict">("saved")
   const [coverMenuOpen, setCoverMenuOpen] = useState(false)
+  const [coverTab, setCoverTab] = useState<"uploaded" | "gradients" | "link">("uploaded")
+  const [customCoverLink, setCustomCoverLink] = useState("")
   const [fullWidth, setFullWidth] = useState(false)
   const versionRef = useRef<number>(1)
+
+  const { data: uploadedCovers = [] } = useQuery({
+    queryKey: ["storage-assets", "covers"],
+    queryFn: () => apiRequest<StorageAsset[]>("/storage/assets?folder=covers"),
+  })
 
   const { data: tree } = useQuery({
     queryKey: ["docs-tree"],
@@ -259,9 +267,21 @@ export function DocsPage() {
         fullWidth ? "max-w-none" : "max-w-4xl"
       }`}
     >
-      {/* Page Cover */}
+      {/* Page Cover (Image URL or CSS Gradient) */}
       {coverUrl && (
-        <div className="h-36 w-full border-b border-border" style={{ background: coverUrl }} />
+        coverUrl.startsWith("http://") ||
+        coverUrl.startsWith("https://") ||
+        coverUrl.startsWith("data:") ? (
+          <div className="h-44 w-full overflow-hidden border-b border-border bg-muted sm:h-52">
+            <img
+              src={coverUrl}
+              alt={`${title || "Document"} cover`}
+              className="h-full w-full object-cover"
+            />
+          </div>
+        ) : (
+          <div className="h-36 w-full border-b border-border" style={{ background: coverUrl }} />
+        )
       )}
 
       {/* Compact Sticky Document Action Bar */}
@@ -426,26 +446,144 @@ export function DocsPage() {
           </button>
 
           {coverMenuOpen && (
-            <div className="absolute right-24 top-10 z-30 w-44 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg">
-              {COVER_PRESETS.map((c) => (
-                <button
-                  key={c.label}
-                  type="button"
-                  onClick={() => {
-                    setCoverUrl(c.value)
+            <div className="absolute right-0 top-10 z-30 w-72 rounded-2xl border border-border bg-popover p-3 text-popover-foreground shadow-xl">
+              <div className="mb-2.5 flex items-center justify-between gap-1 border-b border-border pb-2">
+                <div className="inline-flex rounded-lg bg-muted p-0.5 text-[11px]">
+                  {(
+                    [
+                      { id: "uploaded", label: "Covers" },
+                      { id: "gradients", label: "Gradients" },
+                      { id: "link", label: "Link" },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setCoverTab(t.id)}
+                      className={`rounded-md px-2 py-1 font-medium transition-colors ${
+                        coverTab === t.id
+                          ? "bg-card text-foreground shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+                {coverUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCoverUrl(null)
+                      setSaveState("dirty")
+                      setCoverMenuOpen(false)
+                    }}
+                    className="text-[11px] text-muted-foreground hover:text-destructive"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+
+              {coverTab === "uploaded" && (
+                <div className="space-y-2">
+                  {uploadedCovers.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-border p-3 text-center text-xs text-muted-foreground">
+                      <p>No covers uploaded yet.</p>
+                      <Link
+                        to="/storage"
+                        onClick={() => setCoverMenuOpen(false)}
+                        className="mt-1 inline-block font-medium text-primary hover:underline"
+                      >
+                        Upload covers in Storage →
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="grid max-h-56 grid-cols-2 gap-1.5 overflow-y-auto pr-0.5">
+                      {uploadedCovers
+                        .filter((c) => Boolean(c.public_url))
+                        .map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => {
+                              setCoverUrl(c.public_url || null)
+                              setSaveState("dirty")
+                              setCoverMenuOpen(false)
+                            }}
+                            title={c.file_name}
+                            className="group relative aspect-[16/9] overflow-hidden rounded-lg border border-border bg-muted hover:ring-2 hover:ring-primary"
+                          >
+                            <img
+                              src={c.public_url!}
+                              alt={c.file_name}
+                              loading="lazy"
+                              className="h-full w-full object-cover"
+                            />
+                          </button>
+                        ))}
+                    </div>
+                  )}
+                  <Link
+                    to="/storage"
+                    onClick={() => setCoverMenuOpen(false)}
+                    className="block text-center text-[11px] font-medium text-primary hover:underline"
+                  >
+                    Manage covers in Storage
+                  </Link>
+                </div>
+              )}
+
+              {coverTab === "gradients" && (
+                <div className="space-y-1">
+                  {COVER_PRESETS.map((c) => (
+                    <button
+                      key={c.label}
+                      type="button"
+                      onClick={() => {
+                        setCoverUrl(c.value)
+                        setSaveState("dirty")
+                        setCoverMenuOpen(false)
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-muted"
+                    >
+                      <span
+                        className="h-3.5 w-6 rounded border border-border"
+                        style={{ background: c.value || "transparent" }}
+                        aria-hidden="true"
+                      />
+                      <span>{c.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {coverTab === "link" && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    const trimmed = customCoverLink.trim()
+                    if (!trimmed) return
+                    setCoverUrl(trimmed)
+                    setCustomCoverLink("")
                     setSaveState("dirty")
                     setCoverMenuOpen(false)
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-muted"
+                  className="space-y-2"
                 >
-                  <span
-                    className="h-3.5 w-5 rounded border border-border"
-                    style={{ background: c.value || "transparent" }}
-                    aria-hidden="true"
+                  <input
+                    type="url"
+                    value={customCoverLink}
+                    onChange={(e) => setCustomCoverLink(e.target.value)}
+                    placeholder="https://images.unsplash.com/..."
+                    className="h-8 w-full rounded-lg border border-border bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    required
                   />
-                  <span>{c.label}</span>
-                </button>
-              ))}
+                  <Button type="submit" size="sm" className="w-full">
+                    Apply Cover URL
+                  </Button>
+                </form>
+              )}
             </div>
           )}
 

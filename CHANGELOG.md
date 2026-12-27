@@ -5,6 +5,18 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-28
+
+### Added
+- **Workspace Storage & Internal Vault (`/storage`, `StoragePage.tsx`)**:
+  - **Wiki Covers & Docs Media (Supabase Storage CDN)**: Multi-file image uploader storing assets in the `workspace-media` public CDN bucket with 1-click **Copy URL** and **Copy Markdown `![...](...)`**.
+  - **Workspace Files**: Upload and share team PDFs, decks, and attachments.
+  - **Internal Vault (Owner/Admin RBAC)**: Confidential files stored in the `workspace-private` bucket with zero public URL and 60-second **Signed URL** access, plus **AES-256-GCM Encrypted Secrets** (`projects.vault_secrets`) with masked-by-default display, explicit Reveal + Copy, and activity audit logging.
+- **Notion 3-Tab Cover Picker & Markdown Image Rendering (`DocsPage.tsx`, `MarkdownRenderer.tsx`)**:
+  - Upgraded Team Wiki Cover Picker with **Covers** (live from `/storage`), **Gradients**, and **Link** tabs, plus full image banner rendering.
+  - Added `![alt](url)` image rendering with rounded figures and captions inside Team Wiki `Preview`.
+- **SoD Vault Permissions (`types.ts`, `shared-kernel/src/auth.rs`)**: Added `vault.read` / `vault.manage` SoD permissions and `WorkspaceRole::can_manage_workspace()`.
+
 ## [1.11.0] - 2026-12-27
 
 ### Added

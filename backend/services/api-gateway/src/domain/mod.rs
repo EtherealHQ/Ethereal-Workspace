@@ -123,6 +123,10 @@ pub fn resolve_route(subpath: &str) -> Option<RouteResolution> {
         || normalized.starts_with("/notifications/")
         || normalized == "/shortcuts"
         || normalized.starts_with("/shortcuts/")
+        || normalized == "/storage"
+        || normalized.starts_with("/storage/")
+        || normalized == "/vault"
+        || normalized.starts_with("/vault/")
     {
         return Some(RouteResolution {
             upstream: UpstreamService::Projects,

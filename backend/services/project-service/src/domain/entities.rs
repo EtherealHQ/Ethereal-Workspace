@@ -348,6 +348,51 @@ pub struct Shortcut {
     pub updated_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StorageAsset {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub folder: String,
+    pub visibility: String,
+    pub file_name: String,
+    pub storage_path: String,
+    pub public_url: Option<String>,
+    pub mime_type: String,
+    pub size_bytes: i64,
+    pub uploaded_by: Uuid,
+    pub uploaded_by_name: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VaultSecret {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub title: String,
+    pub category: String,
+    pub ciphertext_b64: String,
+    pub nonce_b64: String,
+    pub notes: Option<String>,
+    pub created_by: Uuid,
+    pub created_by_name: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VaultSecretView {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub title: String,
+    pub category: String,
+    pub masked_value: String,
+    pub notes: Option<String>,
+    pub created_by: Uuid,
+    pub created_by_name: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct TaskFilter {
     pub project_id: Option<Uuid>,

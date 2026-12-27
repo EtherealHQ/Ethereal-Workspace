@@ -60,6 +60,32 @@ pub fn api_router(use_cases: ProjectUseCases) -> Router {
             "/shortcuts/{shortcut_id}",
             patch(handlers::update_shortcut).delete(handlers::delete_shortcut),
         )
+        .route("/storage/status", get(handlers::storage_status))
+        .route(
+            "/storage/assets",
+            get(handlers::list_storage_assets).post(handlers::upload_storage_asset),
+        )
+        .route(
+            "/storage/assets/{asset_id}",
+            axum::routing::delete(handlers::delete_storage_asset),
+        )
+        .route(
+            "/storage/assets/{asset_id}/sign",
+            post(handlers::sign_storage_asset),
+        )
+        .route(
+            "/vault/secrets",
+            get(handlers::list_vault_secrets).post(handlers::create_vault_secret),
+        )
+        .route(
+            "/vault/secrets/{secret_id}",
+            axum::routing::delete(handlers::delete_vault_secret),
+        )
+        .route(
+            "/vault/secrets/{secret_id}/reveal",
+            post(handlers::reveal_vault_secret),
+        )
+        .layer(axum::extract::DefaultBodyLimit::max(6 * 1024 * 1024))
         .layer(TraceLayer::new_for_http())
         .with_state(use_cases)
 }
