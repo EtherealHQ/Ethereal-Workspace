@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 axum.workspace = true
+chrono.workspace = true
 docs-service = { path = "../../services/docs-service" }
 identity-service = { path = "../../services/identity-service" }
 project-service = { path = "../../services/project-service" }

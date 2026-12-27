@@ -73,6 +73,18 @@ pub struct OtpRequestedResponse {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+pub struct CreateMcpTokenInput {
+    pub expiry: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct McpTokenResponse {
+    pub token: String,
+    pub expiry: String,
+    pub expires_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub struct CreateCustomRoleInput {
     pub name: String,
     pub description: Option<String>,
