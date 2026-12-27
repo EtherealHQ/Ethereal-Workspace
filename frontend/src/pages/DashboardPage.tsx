@@ -389,12 +389,19 @@ export function DashboardPage() {
       {/* Centered Floating Quick-Action Card — ZERO Dimmed/Blurred Backdrop + Native GPU Shared Element Morph */}
       {quickModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center px-4"
-          role="dialog"
-          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-transparent px-4"
           onClick={() => toggleQuickModal(null)}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={
+              quickModal === "project"
+                ? "Create New Project"
+                : quickModal === "task"
+                  ? "Create New Task"
+                  : "Create New Team Doc"
+            }
             style={{ viewTransitionName: "quick-action-modal" }}
             className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-2xl ring-1 ring-border"
             onClick={(e) => e.stopPropagation()}

@@ -68,14 +68,14 @@ export function GlobalCommandPalette({ open, onClose }: GlobalCommandPaletteProp
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-16 sm:pt-24"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Global Command Palette"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-transparent px-4 pt-16 sm:pt-24"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-xl"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Global Command Palette"
+        className="w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl ring-1 ring-border"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-border px-4 py-3">
