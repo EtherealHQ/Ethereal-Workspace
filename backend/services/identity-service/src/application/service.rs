@@ -1,10 +1,11 @@
 use crate::application::dto::{
-    AuthResponse, CreateWorkspaceInput, InitialSetupInput, InviteMemberInput, LoginInput,
-    MeResponse, RegisterInput, SwitchWorkspaceInput, UpdateBrandingInput, UpdateMemberRoleInput,
+    AuthResponse, ChangePasswordInput, CreateCustomRoleInput, CreateWorkspaceInput,
+    InitialSetupInput, InviteMemberInput, LoginInput, MeResponse, RegisterInput,
+    SwitchWorkspaceInput, UpdateBrandingInput, UpdateCustomRoleInput, UpdateMemberRoleInput,
     UserDto, WorkspaceSummaryDto,
 };
 use crate::domain::{
-    entities::{slugify, InstanceBranding, MemberView, Membership, User, Workspace},
+    entities::{slugify, CustomRole, InstanceBranding, MemberView, Membership, User, Workspace},
     repositories::{IdentityRepository, PasswordHasher},
 };
 use chrono::Utc;
@@ -63,6 +64,7 @@ impl IdentityUseCases {
                 password_hash,
                 avatar_url: None,
                 is_sandbox: false,
+                must_change_password: false,
                 created_at: now,
                 updated_at: now,
             })
@@ -86,6 +88,7 @@ impl IdentityUseCases {
                 workspace_id: workspace.id,
                 user_id: user.id,
                 role: WorkspaceRole::Owner,
+                custom_role_id: None,
                 created_at: now,
             })
             .await?;
@@ -170,6 +173,7 @@ impl IdentityUseCases {
                 password_hash,
                 avatar_url: None,
                 is_sandbox: true,
+                must_change_password: false,
                 created_at: now,
                 updated_at: now,
             })
@@ -190,6 +194,7 @@ impl IdentityUseCases {
                 workspace_id: workspace.id,
                 user_id: user.id,
                 role: WorkspaceRole::Owner,
+                custom_role_id: None,
                 created_at: now,
             })
             .await?;
@@ -272,6 +277,7 @@ impl IdentityUseCases {
                 workspace_id: workspace.id,
                 user_id: ctx.user_id,
                 role: WorkspaceRole::Owner,
+                custom_role_id: None,
                 created_at: Utc::now(),
             })
             .await?;
@@ -372,15 +378,32 @@ impl IdentityUseCases {
                     .filter(|s| !s.is_empty())
                     .map(ToString::to_string)
                     .unwrap_or_else(|| email.split('@').next().unwrap_or("Teammate").to_string());
-                let temp_pass = self.hasher.hash_password(&Uuid::new_v4().to_string())?;
+                let raw_pass = input
+                    .password
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(|p| {
+                        if p.len() < 8 {
+                            Err(DomainError::Validation(
+                                "Default password must be at least 8 characters".into(),
+                            ))
+                        } else {
+                            Ok(p.to_string())
+                        }
+                    })
+                    .transpose()?
+                    .unwrap_or_else(|| Uuid::new_v4().to_string());
+                let pass_hash = self.hasher.hash_password(&raw_pass)?;
                 self.repo
                     .create_user(User {
                         id: Uuid::new_v4(),
                         email: email.clone(),
                         full_name: default_name,
-                        password_hash: temp_pass,
+                        password_hash: pass_hash,
                         avatar_url: None,
                         is_sandbox: ctx.is_sandbox,
+                        must_change_password: !ctx.is_sandbox,
                         created_at: now,
                         updated_at: now,
                     })
@@ -406,19 +429,34 @@ impl IdentityUseCases {
                 workspace_id,
                 user_id: target_user.id,
                 role: input.role,
+                custom_role_id: input.custom_role_id,
                 created_at: now,
             })
             .await?;
 
+        let custom_role_meta = if let Some(cid) = membership.custom_role_id {
+            self.repo
+                .list_custom_roles(workspace_id)
+                .await?
+                .into_iter()
+                .find(|r| r.id == cid)
+        } else {
+            None
+        };
+
         let email_svc = EmailService::from_env();
+        let role_label = custom_role_meta
+            .as_ref()
+            .map(|r| r.name.clone())
+            .unwrap_or_else(|| input.role.to_string());
         let _ = email_svc
             .send(EmailMessage {
                 workspace_id,
                 to: target_user.email.clone(),
-                subject: format!("You've been invited to Ethereal Workspace as {}", input.role),
+                subject: format!("Your workspace account is ready ({role_label})"),
                 body_text: format!(
-                    "Hi {},\n\n{} invited you to join their workspace with role '{}'.\nSign in to start collaborating on Sprints, Kanban boards, and Team Docs.",
-                    target_user.full_name, ctx.email, input.role
+                    "Hi {},\n\n{} created your workspace account with role '{}'.\nSign in with your email and the temporary password provided by your administrator, then update your password on first login.",
+                    target_user.full_name, ctx.email, role_label
                 ),
                 event_type: "member_invited".into(),
             })
@@ -432,6 +470,9 @@ impl IdentityUseCases {
             full_name: target_user.full_name,
             avatar_url: target_user.avatar_url,
             role: membership.role,
+            custom_role_id: membership.custom_role_id,
+            custom_role_name: custom_role_meta.as_ref().map(|r| r.name.clone()),
+            permissions: custom_role_meta.map(|r| r.permissions).unwrap_or_default(),
             joined_at: membership.created_at,
         })
     }
@@ -480,7 +521,12 @@ impl IdentityUseCases {
         }
 
         self.repo
-            .update_member_role(workspace_id, target_user_id, input.role)
+            .update_member_role(
+                workspace_id,
+                target_user_id,
+                input.role,
+                input.custom_role_id,
+            )
             .await
     }
 
@@ -523,12 +569,156 @@ impl IdentityUseCases {
             .await
     }
 
+    pub async fn change_password(
+        &self,
+        ctx: &RequestContext,
+        input: ChangePasswordInput,
+    ) -> Result<UserDto, DomainError> {
+        if input.new_password.len() < 8 {
+            return Err(DomainError::Validation(
+                "New password must be at least 8 characters".into(),
+            ));
+        }
+        let user = self
+            .repo
+            .find_user_by_id(ctx.user_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("User not found".into()))?;
+        if !self
+            .hasher
+            .verify_password(&input.current_password, &user.password_hash)?
+        {
+            return Err(DomainError::Unauthorized(
+                "Current password is incorrect".into(),
+            ));
+        }
+        let next_hash = self.hasher.hash_password(&input.new_password)?;
+        let updated = self
+            .repo
+            .update_user_password(ctx.user_id, next_hash, false)
+            .await?;
+        Ok(UserDto::from(updated))
+    }
+
+    pub async fn list_custom_roles(
+        &self,
+        ctx: &RequestContext,
+        workspace_id: Uuid,
+    ) -> Result<Vec<CustomRole>, DomainError> {
+        let _ = self.ensure_member(workspace_id, ctx.user_id).await?;
+        self.repo.list_custom_roles(workspace_id).await
+    }
+
+    pub async fn create_custom_role(
+        &self,
+        ctx: &RequestContext,
+        workspace_id: Uuid,
+        input: CreateCustomRoleInput,
+    ) -> Result<CustomRole, DomainError> {
+        let actor = self.ensure_member(workspace_id, ctx.user_id).await?;
+        if !actor.role.can_manage_members() {
+            return Err(DomainError::Forbidden(
+                "Only workspace owners or admins can create custom roles".into(),
+            ));
+        }
+        let name = input.name.trim();
+        if name.is_empty() || name.len() > 64 {
+            return Err(DomainError::Validation(
+                "Role name must be between 1 and 64 characters".into(),
+            ));
+        }
+        let slug = slugify(name);
+        if slug.is_empty() {
+            return Err(DomainError::Validation("Invalid role name".into()));
+        }
+        let permissions: Vec<String> = input
+            .permissions
+            .into_iter()
+            .map(|p| p.trim().to_string())
+            .filter(|p| !p.is_empty())
+            .collect();
+        self.repo
+            .create_custom_role(CustomRole {
+                id: Uuid::new_v4(),
+                workspace_id,
+                slug,
+                name: name.to_string(),
+                description: input.description.unwrap_or_default().trim().to_string(),
+                permissions,
+                is_system: false,
+                created_at: Utc::now(),
+            })
+            .await
+    }
+
+    pub async fn update_custom_role(
+        &self,
+        ctx: &RequestContext,
+        workspace_id: Uuid,
+        role_id: Uuid,
+        input: UpdateCustomRoleInput,
+    ) -> Result<CustomRole, DomainError> {
+        let actor = self.ensure_member(workspace_id, ctx.user_id).await?;
+        if !actor.role.can_manage_members() {
+            return Err(DomainError::Forbidden(
+                "Only workspace owners or admins can update custom roles".into(),
+            ));
+        }
+        let name = input.name.trim();
+        if name.is_empty() || name.len() > 64 {
+            return Err(DomainError::Validation(
+                "Role name must be between 1 and 64 characters".into(),
+            ));
+        }
+        let permissions: Vec<String> = input
+            .permissions
+            .into_iter()
+            .map(|p| p.trim().to_string())
+            .filter(|p| !p.is_empty())
+            .collect();
+        self.repo
+            .update_custom_role(
+                workspace_id,
+                role_id,
+                name.to_string(),
+                input.description.unwrap_or_default().trim().to_string(),
+                permissions,
+            )
+            .await
+    }
+
+    pub async fn delete_custom_role(
+        &self,
+        ctx: &RequestContext,
+        workspace_id: Uuid,
+        role_id: Uuid,
+    ) -> Result<(), DomainError> {
+        let actor = self.ensure_member(workspace_id, ctx.user_id).await?;
+        if !actor.role.can_manage_members() {
+            return Err(DomainError::Forbidden(
+                "Only workspace owners or admins can delete custom roles".into(),
+            ));
+        }
+        self.repo.delete_custom_role(workspace_id, role_id).await
+    }
+
     pub async fn get_branding(&self) -> Result<InstanceBranding, DomainError> {
-        if let Some(saved) = self.repo.get_branding().await? {
+        let env_force_disable_sandbox =
+            std::env::var("ENABLE_SANDBOX_MODE").ok().is_some_and(|s| {
+                matches!(s.trim().to_ascii_lowercase().as_str(), "false" | "0" | "no")
+            });
+
+        if let Some(mut saved) = self.repo.get_branding().await? {
+            if env_force_disable_sandbox {
+                saved.sandbox_enabled = false;
+            }
             return Ok(saved);
         }
         let mut fallback = InstanceBranding::from_env();
         fallback.setup_completed = self.repo.has_real_users().await?;
+        if env_force_disable_sandbox {
+            fallback.sandbox_enabled = false;
+        }
         Ok(fallback)
     }
 

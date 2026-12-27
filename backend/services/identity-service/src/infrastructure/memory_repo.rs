@@ -1,5 +1,5 @@
 use crate::domain::{
-    entities::{InstanceBranding, MemberView, Membership, User, Workspace},
+    entities::{CustomRole, InstanceBranding, MemberView, Membership, User, Workspace},
     repositories::IdentityRepository,
 };
 use async_trait::async_trait;
@@ -12,6 +12,7 @@ struct Store {
     users: HashMap<Uuid, User>,
     workspaces: HashMap<Uuid, Workspace>,
     memberships: Vec<Membership>,
+    custom_roles: HashMap<Uuid, CustomRole>,
     branding: Option<InstanceBranding>,
 }
 
@@ -57,6 +58,26 @@ impl IdentityRepository for InMemoryIdentityRepository {
             .read()
             .map_err(|_| DomainError::Internal("Repository lock poisoned".into()))?;
         Ok(guard.users.get(&id).cloned())
+    }
+
+    async fn update_user_password(
+        &self,
+        user_id: Uuid,
+        password_hash: String,
+        must_change_password: bool,
+    ) -> Result<User, DomainError> {
+        let mut guard = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Repository lock poisoned".into()))?;
+        let user = guard
+            .users
+            .get_mut(&user_id)
+            .ok_or_else(|| DomainError::NotFound("User not found".into()))?;
+        user.password_hash = password_hash;
+        user.must_change_password = must_change_password;
+        user.updated_at = chrono::Utc::now();
+        Ok(user.clone())
     }
 
     async fn create_workspace(&self, workspace: Workspace) -> Result<Workspace, DomainError> {
@@ -154,6 +175,7 @@ impl IdentityRepository for InMemoryIdentityRepository {
             .filter(|m| m.workspace_id == workspace_id)
         {
             if let Some(u) = guard.users.get(&m.user_id) {
+                let cr = m.custom_role_id.and_then(|id| guard.custom_roles.get(&id));
                 out.push(MemberView {
                     membership_id: m.id,
                     workspace_id: m.workspace_id,
@@ -162,6 +184,9 @@ impl IdentityRepository for InMemoryIdentityRepository {
                     full_name: u.full_name.clone(),
                     avatar_url: u.avatar_url.clone(),
                     role: m.role,
+                    custom_role_id: m.custom_role_id,
+                    custom_role_name: cr.map(|r| r.name.clone()),
+                    permissions: cr.map(|r| r.permissions.clone()).unwrap_or_default(),
                     joined_at: m.created_at,
                 });
             }
@@ -175,6 +200,7 @@ impl IdentityRepository for InMemoryIdentityRepository {
         workspace_id: Uuid,
         user_id: Uuid,
         role: WorkspaceRole,
+        custom_role_id: Option<Uuid>,
     ) -> Result<Membership, DomainError> {
         let mut guard = self
             .store
@@ -186,6 +212,7 @@ impl IdentityRepository for InMemoryIdentityRepository {
             .find(|m| m.workspace_id == workspace_id && m.user_id == user_id)
             .ok_or_else(|| DomainError::NotFound("Membership not found".into()))?;
         m.role = role;
+        m.custom_role_id = custom_role_id;
         Ok(m.clone())
     }
 
@@ -204,6 +231,87 @@ impl IdentityRepository for InMemoryIdentityRepository {
             .retain(|m| !(m.workspace_id == workspace_id && m.user_id == user_id));
         if guard.memberships.len() == before {
             return Err(DomainError::NotFound("Membership not found".into()));
+        }
+        Ok(())
+    }
+
+    async fn list_custom_roles(&self, workspace_id: Uuid) -> Result<Vec<CustomRole>, DomainError> {
+        let guard = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Repository lock poisoned".into()))?;
+        let mut out: Vec<CustomRole> = guard
+            .custom_roles
+            .values()
+            .filter(|r| r.workspace_id == workspace_id)
+            .cloned()
+            .collect();
+        out.sort_by_key(|r| r.created_at);
+        Ok(out)
+    }
+
+    async fn create_custom_role(&self, role: CustomRole) -> Result<CustomRole, DomainError> {
+        let mut guard = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Repository lock poisoned".into()))?;
+        if guard
+            .custom_roles
+            .values()
+            .any(|r| r.workspace_id == role.workspace_id && r.slug == role.slug)
+        {
+            return Err(DomainError::Conflict(
+                "A role with this name already exists in the workspace".into(),
+            ));
+        }
+        guard.custom_roles.insert(role.id, role.clone());
+        Ok(role)
+    }
+
+    async fn update_custom_role(
+        &self,
+        workspace_id: Uuid,
+        role_id: Uuid,
+        name: String,
+        description: String,
+        permissions: Vec<String>,
+    ) -> Result<CustomRole, DomainError> {
+        let mut guard = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Repository lock poisoned".into()))?;
+        let role = guard
+            .custom_roles
+            .get_mut(&role_id)
+            .filter(|r| r.workspace_id == workspace_id)
+            .ok_or_else(|| DomainError::NotFound("Custom role not found".into()))?;
+        role.name = name;
+        role.description = description;
+        role.permissions = permissions;
+        Ok(role.clone())
+    }
+
+    async fn delete_custom_role(
+        &self,
+        workspace_id: Uuid,
+        role_id: Uuid,
+    ) -> Result<(), DomainError> {
+        let mut guard = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Repository lock poisoned".into()))?;
+        let existed = guard
+            .custom_roles
+            .get(&role_id)
+            .is_some_and(|r| r.workspace_id == workspace_id);
+        if !existed {
+            return Err(DomainError::NotFound("Custom role not found".into()));
+        }
+        guard.custom_roles.remove(&role_id);
+        for m in &mut guard.memberships {
+            if m.custom_role_id == Some(role_id) {
+                m.custom_role_id = None;
+            }
         }
         Ok(())
     }

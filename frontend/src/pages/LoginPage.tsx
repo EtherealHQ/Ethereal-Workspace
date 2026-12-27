@@ -1,6 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react"
 import { useNavigate } from "react-router-dom"
-import { FlaskConical, Moon, Sparkles, Sun, Upload } from "lucide-react"
+import { Eye, EyeOff, FlaskConical, Moon, Sparkles, Sun, Upload } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle, Button, Input } from "@etherealui/react"
 import { useAuth } from "@/context/AuthContext"
 import { useBranding } from "@/context/BrandingContext"
@@ -28,16 +28,17 @@ function readLogoFile(file: File, onDone: (dataUrl: string) => void, onError: (m
 }
 
 export function LoginPage() {
-  const { login, register, completeSetup, startSandbox } = useAuth()
+  const { login, completeSetup, startSandbox } = useAuth()
   const { branding, refreshBranding } = useBranding()
   const navigate = useNavigate()
 
   const needsSetup = !branding.setup_completed
-  const [mode, setMode] = useState<"login" | "register" | "setup">(needsSetup ? "setup" : "login")
+  const [mode, setMode] = useState<"login" | "setup">(needsSetup ? "setup" : "login")
   const [email, setEmail] = useState("")
   const [fullName, setFullName] = useState("")
   const [workspaceName, setWorkspaceName] = useState("")
   const [password, setPassword] = useState("")
+  const [showPassword, setShowPassword] = useState(false)
 
   // White-label first-run setup fields
   const [brandName, setBrandName] = useState(branding.app_name || "")
@@ -53,9 +54,7 @@ export function LoginPage() {
   useEffect(() => {
     setBrandName((prev) => (prev ? prev : branding.app_name))
     setBrandTagline((prev) => (prev ? prev : branding.tagline))
-    if (!branding.setup_completed) {
-      setMode("setup")
-    }
+    setMode(branding.setup_completed ? "login" : "setup")
   }, [branding.app_name, branding.tagline, branding.setup_completed])
 
   const toggleTheme = () => {
@@ -81,15 +80,8 @@ export function LoginPage() {
           workspace_name: workspaceName.trim() || brandName.trim() || undefined,
         })
         await refreshBranding()
-      } else if (mode === "login") {
-        await login(email, password)
       } else {
-        await register({
-          email,
-          full_name: fullName,
-          password,
-          workspace_name: workspaceName || undefined,
-        })
+        await login(email, password)
       }
       navigate("/", { replace: true })
     } catch (err) {
@@ -128,11 +120,8 @@ export function LoginPage() {
       readLogoFile(
         file,
         (dataUrl) => {
-          if (target === "login") {
-            setLoginLogoUrl(dataUrl)
-          } else {
-            setConsoleLogoUrl(dataUrl)
-          }
+          if (target === "login") setLoginLogoUrl(dataUrl)
+          else setConsoleLogoUrl(dataUrl)
         },
         (msg) => setError(msg),
       )
@@ -182,9 +171,7 @@ export function LoginPage() {
             <h1 className="mt-4 text-xl font-semibold tracking-tight">
               {mode === "setup"
                 ? `Set up ${activeDisplayName}`
-                : mode === "login"
-                  ? `Sign in to ${branding.app_name}`
-                  : `Create a ${branding.app_name} account`}
+                : `Sign in to ${branding.app_name}`}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               {mode === "setup"
@@ -193,14 +180,12 @@ export function LoginPage() {
             </p>
           </div>
 
-          <div
-            role="tablist"
-            aria-label="Authentication mode"
-            className={`grid rounded-xl border border-border bg-muted p-1 ${
-              needsSetup ? "grid-cols-3" : "grid-cols-2"
-            }`}
-          >
-            {needsSetup && (
+          {needsSetup && (
+            <div
+              role="tablist"
+              aria-label="Authentication mode"
+              className="grid grid-cols-2 rounded-xl border border-border bg-muted p-1"
+            >
               <button
                 type="button"
                 role="tab"
@@ -217,40 +202,24 @@ export function LoginPage() {
               >
                 First setup
               </button>
-            )}
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "login"}
-              onClick={() => {
-                setMode("login")
-                setError(null)
-              }}
-              className={`min-h-9 rounded-lg text-xs font-medium transition-colors ${
-                mode === "login"
-                  ? "bg-card text-card-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              Sign in
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "register"}
-              onClick={() => {
-                setMode("register")
-                setError(null)
-              }}
-              className={`min-h-9 rounded-lg text-xs font-medium transition-colors ${
-                mode === "register"
-                  ? "bg-card text-card-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              Create account
-            </button>
-          </div>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "login"}
+                onClick={() => {
+                  setMode("login")
+                  setError(null)
+                }}
+                className={`min-h-9 rounded-lg text-xs font-medium transition-colors ${
+                  mode === "login"
+                    ? "bg-card text-card-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Sign in
+              </button>
+            </div>
+          )}
 
           {error && (
             <Alert variant="destructive">
@@ -261,7 +230,7 @@ export function LoginPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === "setup" && (
-              <div className="space-y-3 rounded-xl border border-border bg-background/60 p-3.5">
+              <div className="space-y-3 rounded-xl border border-border bg-background p-3.5">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                   <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                   <span>White-Label Branding</span>
@@ -338,11 +307,11 @@ export function LoginPage() {
               </div>
             )}
 
-            {(mode === "register" || mode === "setup") && (
+            {mode === "setup" && (
               <>
                 <div className="space-y-1.5">
                   <label htmlFor="full-name" className="block text-xs font-medium text-foreground">
-                    {mode === "setup" ? "Owner full name" : "Full name"}
+                    Owner full name
                   </label>
                   <Input
                     id="full-name"
@@ -365,7 +334,7 @@ export function LoginPage() {
                     type="text"
                     value={workspaceName}
                     onChange={(e) => setWorkspaceName(e.target.value)}
-                    placeholder={mode === "setup" ? brandName || "Serahin HQ" : "Acme Engineering"}
+                    placeholder={brandName || "Serahin HQ"}
                   />
                 </div>
               </>
@@ -390,16 +359,31 @@ export function LoginPage() {
               <label htmlFor="password" className="block text-xs font-medium text-foreground">
                 Password
               </label>
-              <Input
-                id="password"
-                type="password"
-                required
-                minLength={8}
-                autoComplete={mode === "login" ? "current-password" : "new-password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 8 characters"
-              />
+              <div className="relative">
+                <Input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={8}
+                  autoComplete={mode === "login" ? "current-password" : "new-password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Minimum 8 characters"
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             </div>
 
             <Button type="submit" variant="primary" className="w-full min-h-11" disabled={submitting}>
@@ -407,10 +391,14 @@ export function LoginPage() {
                 ? "Please wait..."
                 : mode === "setup"
                   ? "Complete setup & launch"
-                  : mode === "login"
-                    ? "Sign in"
-                    : "Create workspace account"}
+                  : "Sign in"}
             </Button>
+
+            {mode === "login" && (
+              <p className="text-center text-xs text-muted-foreground">
+                Accounts are provisioned by your workspace Owner or Admin.
+              </p>
+            )}
           </form>
 
           {branding.sandbox_enabled && (

@@ -647,29 +647,71 @@ export function TaskDetailDrawer({ taskId, projectId, onClose }: TaskDetailDrawe
                 </div>
 
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault()
-                    if (newComment.trim()) addCommentMutation.mutate(newComment.trim())
+                    const text = newComment.trim()
+                    if (!text) return
+                    addCommentMutation.mutate(text)
+                    // Notify any @mentioned teammates
+                    const tagged = (members ?? []).filter(
+                      (m) =>
+                        text.toLowerCase().includes(`@${m.full_name.toLowerCase()}`) ||
+                        text.toLowerCase().includes(`@${m.email.toLowerCase()}`),
+                    )
+                    for (const m of tagged) {
+                      void apiRequest("/notifications/send", {
+                        method: "POST",
+                        body: JSON.stringify({
+                          to: m.email,
+                          subject: `You were mentioned on ${detail.task.identifier}: ${detail.task.title}`,
+                          body_text: `Comment on ${detail.task.identifier}:\n\n${text}`,
+                          event_type: "mention",
+                        }),
+                      }).then(() => {
+                        queryClient.invalidateQueries({ queryKey: ["workspace-notifications"] })
+                      })
+                    }
                   }}
-                  className="mt-3 flex gap-2"
+                  className="mt-3 space-y-2"
                 >
-                  <Input
-                    value={newComment}
-                    onChange={(e) => setNewComment(e.target.value)}
-                    placeholder="Write a comment (Markdown supported)..."
-                    aria-label="Add comment"
-                    className="flex-1"
-                  />
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    size="sm"
-                    className="min-h-10 gap-1"
-                    disabled={addCommentMutation.isPending}
-                  >
-                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Post</span>
-                  </Button>
+                  {(members ?? []).length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                      <span className="text-muted-foreground">Tag:</span>
+                      {(members ?? []).slice(0, 6).map((m) => (
+                        <button
+                          key={m.user_id}
+                          type="button"
+                          onClick={() =>
+                            setNewComment((prev) =>
+                              `${prev}${prev && !prev.endsWith(" ") ? " " : ""}@${m.full_name} `,
+                            )
+                          }
+                          className="rounded-md border border-border bg-card px-1.5 py-0.5 text-[11px] text-foreground hover:border-primary hover:text-primary"
+                        >
+                          @{m.full_name.split(" ")[0]}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex gap-2">
+                    <Input
+                      value={newComment}
+                      onChange={(e) => setNewComment(e.target.value)}
+                      placeholder="Write a comment or @tag a teammate..."
+                      aria-label="Add comment"
+                      className="flex-1"
+                    />
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="sm"
+                      className="min-h-10 gap-1"
+                      disabled={addCommentMutation.isPending}
+                    >
+                      <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Post</span>
+                    </Button>
+                  </div>
                 </form>
               </section>
           </>

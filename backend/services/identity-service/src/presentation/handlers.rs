@@ -1,9 +1,10 @@
 use crate::application::{
-    AuthResponse, CreateWorkspaceInput, IdentityUseCases, InitialSetupInput, InviteMemberInput,
-    LoginInput, MeResponse, RegisterInput, SwitchWorkspaceInput, UpdateBrandingInput,
-    UpdateMemberRoleInput, WorkspaceSummaryDto,
+    AuthResponse, ChangePasswordInput, CreateCustomRoleInput, CreateWorkspaceInput,
+    IdentityUseCases, InitialSetupInput, InviteMemberInput, LoginInput, MeResponse, RegisterInput,
+    SwitchWorkspaceInput, UpdateBrandingInput, UpdateCustomRoleInput, UpdateMemberRoleInput,
+    UserDto, WorkspaceSummaryDto,
 };
-use crate::domain::{InstanceBranding, MemberView, Membership};
+use crate::domain::{CustomRole, InstanceBranding, MemberView, Membership};
 use crate::presentation::extractors::AuthContext;
 use axum::{
     extract::{Path, State},
@@ -144,4 +145,57 @@ pub async fn complete_initial_setup(
 ) -> Result<impl IntoResponse, DomainError> {
     let res = uc.complete_initial_setup(input).await?;
     Ok(ApiResponse::ok(res).into_status_response(StatusCode::CREATED))
+}
+
+pub async fn change_password(
+    State(uc): State<IdentityUseCases>,
+    AuthContext(ctx): AuthContext,
+    Json(input): Json<ChangePasswordInput>,
+) -> Result<Json<ApiResponse<UserDto>>, DomainError> {
+    let res = uc.change_password(&ctx, input).await?;
+    Ok(Json(ApiResponse::ok(res).with_request_id(ctx.request_id)))
+}
+
+pub async fn list_custom_roles(
+    State(uc): State<IdentityUseCases>,
+    AuthContext(ctx): AuthContext,
+    Path(workspace_id): Path<Uuid>,
+) -> Result<Json<ApiResponse<Vec<CustomRole>>>, DomainError> {
+    let res = uc.list_custom_roles(&ctx, workspace_id).await?;
+    Ok(Json(ApiResponse::ok(res).with_request_id(ctx.request_id)))
+}
+
+pub async fn create_custom_role(
+    State(uc): State<IdentityUseCases>,
+    AuthContext(ctx): AuthContext,
+    Path(workspace_id): Path<Uuid>,
+    Json(input): Json<CreateCustomRoleInput>,
+) -> Result<impl IntoResponse, DomainError> {
+    let res = uc.create_custom_role(&ctx, workspace_id, input).await?;
+    Ok(ApiResponse::ok(res)
+        .with_request_id(ctx.request_id)
+        .into_status_response(StatusCode::CREATED))
+}
+
+pub async fn update_custom_role(
+    State(uc): State<IdentityUseCases>,
+    AuthContext(ctx): AuthContext,
+    Path((workspace_id, role_id)): Path<(Uuid, Uuid)>,
+    Json(input): Json<UpdateCustomRoleInput>,
+) -> Result<Json<ApiResponse<CustomRole>>, DomainError> {
+    let res = uc
+        .update_custom_role(&ctx, workspace_id, role_id, input)
+        .await?;
+    Ok(Json(ApiResponse::ok(res).with_request_id(ctx.request_id)))
+}
+
+pub async fn delete_custom_role(
+    State(uc): State<IdentityUseCases>,
+    AuthContext(ctx): AuthContext,
+    Path((workspace_id, role_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, DomainError> {
+    uc.delete_custom_role(&ctx, workspace_id, role_id).await?;
+    Ok(Json(
+        ApiResponse::ok(json!({ "deleted": true })).with_request_id(ctx.request_id),
+    ))
 }

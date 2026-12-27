@@ -235,9 +235,11 @@ export function enforceThemeContrastSafeguards(): void {
 
 export function applyColorTheme(fileName: string): void {
   if (typeof window === "undefined") return
-  let normalized = fileName || "default"
-  if (normalized === "claude+.css") {
+  let normalized = (fileName || "default").trim()
+  if (normalized === "claude" || normalized === "claude+.css" || normalized === "claude-plus") {
     normalized = "claude-plus.css"
+  } else if (normalized !== "default" && !normalized.endsWith(".css")) {
+    normalized = `${normalized}.css`
   }
   localStorage.setItem("ethereal-color-theme", normalized)
   document.documentElement.setAttribute("data-color-theme", normalized)

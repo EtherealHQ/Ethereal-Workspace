@@ -12,6 +12,7 @@ pub struct User {
     pub password_hash: String,
     pub avatar_url: Option<String>,
     pub is_sandbox: bool,
+    pub must_change_password: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -34,6 +35,19 @@ pub struct Membership {
     pub workspace_id: Uuid,
     pub user_id: Uuid,
     pub role: WorkspaceRole,
+    pub custom_role_id: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CustomRole {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub slug: String,
+    pub name: String,
+    pub description: String,
+    pub permissions: Vec<String>,
+    pub is_system: bool,
     pub created_at: DateTime<Utc>,
 }
 
@@ -46,6 +60,9 @@ pub struct MemberView {
     pub full_name: String,
     pub avatar_url: Option<String>,
     pub role: WorkspaceRole,
+    pub custom_role_id: Option<Uuid>,
+    pub custom_role_name: Option<String>,
+    pub permissions: Vec<String>,
     pub joined_at: DateTime<Utc>,
 }
 
@@ -93,7 +110,7 @@ impl InstanceBranding {
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "claude".to_string());
+            .unwrap_or_else(|| "claude-plus.css".to_string());
         let sandbox_enabled = std::env::var("ENABLE_SANDBOX_MODE")
             .ok()
             .map(|s| !matches!(s.trim().to_ascii_lowercase().as_str(), "false" | "0" | "no"))

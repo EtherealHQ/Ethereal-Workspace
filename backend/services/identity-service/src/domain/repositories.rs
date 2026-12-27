@@ -1,4 +1,6 @@
-use crate::domain::entities::{InstanceBranding, MemberView, Membership, User, Workspace};
+use crate::domain::entities::{
+    CustomRole, InstanceBranding, MemberView, Membership, User, Workspace,
+};
 use async_trait::async_trait;
 use shared_kernel::{DomainError, WorkspaceRole};
 use uuid::Uuid;
@@ -9,6 +11,12 @@ pub trait IdentityRepository: Send + Sync {
     async fn create_user(&self, user: User) -> Result<User, DomainError>;
     async fn find_user_by_email(&self, email: &str) -> Result<Option<User>, DomainError>;
     async fn find_user_by_id(&self, id: Uuid) -> Result<Option<User>, DomainError>;
+    async fn update_user_password(
+        &self,
+        user_id: Uuid,
+        password_hash: String,
+        must_change_password: bool,
+    ) -> Result<User, DomainError>;
 
     // Workspaces
     async fn create_workspace(&self, workspace: Workspace) -> Result<Workspace, DomainError>;
@@ -32,9 +40,27 @@ pub trait IdentityRepository: Send + Sync {
         workspace_id: Uuid,
         user_id: Uuid,
         role: WorkspaceRole,
+        custom_role_id: Option<Uuid>,
     ) -> Result<Membership, DomainError>;
     async fn delete_membership(&self, workspace_id: Uuid, user_id: Uuid)
         -> Result<(), DomainError>;
+
+    // Custom Workspace Roles & SoD RBAC
+    async fn list_custom_roles(&self, workspace_id: Uuid) -> Result<Vec<CustomRole>, DomainError>;
+    async fn create_custom_role(&self, role: CustomRole) -> Result<CustomRole, DomainError>;
+    async fn update_custom_role(
+        &self,
+        workspace_id: Uuid,
+        role_id: Uuid,
+        name: String,
+        description: String,
+        permissions: Vec<String>,
+    ) -> Result<CustomRole, DomainError>;
+    async fn delete_custom_role(
+        &self,
+        workspace_id: Uuid,
+        role_id: Uuid,
+    ) -> Result<(), DomainError>;
 
     // White-label Instance Branding & First-Run Setup
     async fn get_branding(&self) -> Result<Option<InstanceBranding>, DomainError>;

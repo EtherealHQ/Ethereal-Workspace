@@ -2,7 +2,7 @@ use crate::domain::{
     ActivityItem, Comment, Cycle, Label, Project, ProjectRepository, Subtask, Task, TaskFilter,
 };
 use async_trait::async_trait;
-use shared_kernel::DomainError;
+use shared_kernel::{DomainError, SentEmailRecord};
 use std::{collections::HashMap, sync::RwLock};
 use uuid::Uuid;
 
@@ -16,6 +16,7 @@ struct Store {
     subtasks: HashMap<Uuid, Subtask>,
     comments: Vec<Comment>,
     activities: Vec<ActivityItem>,
+    notifications: Vec<SentEmailRecord>,
 }
 
 #[derive(Default)]
@@ -444,6 +445,35 @@ impl ProjectRepository for InMemoryProjectRepository {
             .cloned()
             .collect();
         list.sort_by_key(|a| std::cmp::Reverse(a.created_at));
+        list.truncate(limit);
+        Ok(list)
+    }
+
+    async fn record_notification(&self, record: SentEmailRecord) -> Result<(), DomainError> {
+        let mut g = self
+            .store
+            .write()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        g.notifications.push(record);
+        Ok(())
+    }
+
+    async fn list_notifications(
+        &self,
+        workspace_id: Uuid,
+        limit: usize,
+    ) -> Result<Vec<SentEmailRecord>, DomainError> {
+        let g = self
+            .store
+            .read()
+            .map_err(|_| DomainError::Internal("Lock poisoned".into()))?;
+        let mut list: Vec<SentEmailRecord> = g
+            .notifications
+            .iter()
+            .filter(|n| n.workspace_id == workspace_id)
+            .cloned()
+            .collect();
+        list.sort_by_key(|n| std::cmp::Reverse(n.sent_at));
         list.truncate(limit);
         Ok(list)
     }
