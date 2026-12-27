@@ -145,21 +145,119 @@ fn tool_definitions() -> Value {
             }
         },
         {
+            "name": "list_team_members",
+            "description": "List all team members in the active workspace with their user_id, email, full_name, and role (use this to find user_id/email before assigning tasks).",
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+        },
+        {
+            "name": "invite_team_member",
+            "description": "Provision or add a new team member to the active workspace.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "email": { "type": "string", "description": "Teammate work email" },
+                    "full_name": { "type": "string", "description": "Full display name" },
+                    "role": { "type": "string", "enum": ["admin", "project_manager", "developer", "qa", "viewer"] },
+                    "password": { "type": "string", "description": "Temporary password (minimum 8 characters)" }
+                },
+                "required": ["email", "role", "password"]
+            }
+        },
+        {
+            "name": "update_member_role",
+            "description": "Change a team member's workspace role.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "user_id": { "type": "string", "description": "Member user_id UUID (from list_team_members)" },
+                    "role": { "type": "string", "enum": ["admin", "project_manager", "developer", "qa", "viewer"] }
+                },
+                "required": ["user_id", "role"]
+            }
+        },
+        {
             "name": "create_task",
-            "description": "Create a Jira issue (epic, story, task, or bug) inside a project.",
+            "description": "Create a Jira issue (epic, story, task, or bug) inside a project, with optional assignee and due_date.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "project_id": { "type": "string", "description": "Project UUID" },
                     "title": { "type": "string", "description": "Issue title" },
-                    "description": { "type": "string", "description": "Markdown description" },
+                    "description_md": { "type": "string", "description": "Markdown description" },
+                    "description": { "type": "string", "description": "Alias for description_md" },
                     "issue_type": { "type": "string", "enum": ["epic", "story", "task", "bug"] },
                     "priority": { "type": "string", "enum": ["urgent", "high", "medium", "low"] },
                     "status": { "type": "string", "enum": ["backlog", "todo", "in_progress", "in_review", "done"] },
                     "story_points": { "type": "integer", "minimum": 0, "maximum": 100 },
-                    "cycle_id": { "type": "string", "description": "Optional Sprint/Cycle UUID" }
+                    "cycle_id": { "type": "string", "description": "Optional Sprint/Cycle UUID" },
+                    "assignee_id": { "type": "string", "description": "Optional teammate user_id UUID" },
+                    "assignee_email": { "type": "string", "description": "Optional teammate email (auto-resolves assignee_id and assignee_name)" },
+                    "assignee_name": { "type": "string", "description": "Optional teammate display name" },
+                    "due_date": { "type": "string", "description": "Optional deadline in YYYY-MM-DD or ISO-8601 format (e.g. 2026-12-31)" }
                 },
                 "required": ["project_id", "title"]
+            }
+        },
+        {
+            "name": "update_task",
+            "description": "Update an existing issue: assign/reassign teammate, set due_date/deadline, change priority, status, story_points, sprint cycle_id, title, or description.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "task_id": { "type": "string", "description": "Task UUID" },
+                    "title": { "type": "string" },
+                    "description_md": { "type": "string" },
+                    "description": { "type": "string", "description": "Alias for description_md" },
+                    "issue_type": { "type": "string", "enum": ["epic", "story", "task", "bug"] },
+                    "priority": { "type": "string", "enum": ["urgent", "high", "medium", "low"] },
+                    "status": { "type": "string", "enum": ["backlog", "todo", "in_progress", "in_review", "done"] },
+                    "story_points": { "type": "integer", "minimum": 0, "maximum": 100 },
+                    "cycle_id": { "type": "string", "description": "Sprint/Cycle UUID" },
+                    "assignee_id": { "type": "string", "description": "Teammate user_id UUID" },
+                    "assignee_email": { "type": "string", "description": "Teammate email (auto-resolves assignee_id and assignee_name)" },
+                    "assignee_name": { "type": "string", "description": "Teammate display name" },
+                    "due_date": { "type": "string", "description": "Deadline in YYYY-MM-DD or ISO-8601 format (e.g. 2026-12-31)" }
+                },
+                "required": ["task_id"]
+            }
+        },
+        {
+            "name": "add_task_comment",
+            "description": "Add a Markdown comment (supports @mentions) to an issue.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "task_id": { "type": "string", "description": "Task UUID" },
+                    "body_md": { "type": "string", "description": "Comment body in Markdown" }
+                },
+                "required": ["task_id", "body_md"]
+            }
+        },
+        {
+            "name": "list_sprints",
+            "description": "List all sprints/cycles in a project with their dates and status.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "project_id": { "type": "string", "description": "Project UUID" }
+                },
+                "required": ["project_id"]
+            }
+        },
+        {
+            "name": "update_sprint",
+            "description": "Update a sprint's name, start_date, end_date, or status (planned, active, completed).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "project_id": { "type": "string", "description": "Project UUID" },
+                    "cycle_id": { "type": "string", "description": "Sprint/Cycle UUID" },
+                    "name": { "type": "string" },
+                    "start_date": { "type": "string", "description": "YYYY-MM-DD" },
+                    "end_date": { "type": "string", "description": "YYYY-MM-DD" },
+                    "status": { "type": "string", "enum": ["planned", "active", "completed"] }
+                },
+                "required": ["project_id", "cycle_id"]
             }
         },
         {
@@ -319,7 +417,8 @@ pub async fn mcp_handler(
         "tools/call" => {
             let tool_name = req.params["name"].as_str().unwrap_or("");
             let args = &req.params["arguments"];
-            let result = execute_tool(&state.api_v1_router, bearer, tool_name, args).await;
+            let ws_id = claims.workspace_id.to_string();
+            let result = execute_tool(&state.api_v1_router, bearer, &ws_id, tool_name, args).await;
             match result {
                 Ok(val) => rpc_ok(
                     id,
@@ -348,13 +447,126 @@ pub async fn mcp_handler(
     }
 }
 
+fn normalize_due_date(val: Option<&Value>) -> Option<String> {
+    let raw = val?.as_str()?.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    if raw.len() == 10 && raw.chars().nth(4) == Some('-') && raw.chars().nth(7) == Some('-') {
+        Some(format!("{raw}T23:59:59Z"))
+    } else {
+        Some(raw.to_string())
+    }
+}
+
+async fn resolve_assignee(
+    router: &Router,
+    bearer: &str,
+    workspace_id: &str,
+    args: &Value,
+) -> (Option<String>, Option<String>) {
+    let raw_id = args["assignee_id"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+    let raw_email = args["assignee_email"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_ascii_lowercase());
+    let raw_name = args["assignee_name"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+
+    if raw_id.is_none() && raw_email.is_none() && raw_name.is_none() {
+        return (None, None);
+    }
+
+    // Look up workspace members so assignee_id and assignee_name are both populated cleanly.
+    if let Ok((_, resp)) = call_internal(
+        router,
+        Method::GET,
+        &format!("/workspaces/{workspace_id}/members"),
+        bearer,
+        None,
+    )
+    .await
+    {
+        if let Some(members) = resp["data"].as_array() {
+            for m in members {
+                let uid = m["user_id"].as_str().unwrap_or("");
+                let email = m["email"].as_str().unwrap_or("").to_ascii_lowercase();
+                let name = m["full_name"].as_str().unwrap_or("");
+                let matched = raw_id.as_deref() == Some(uid)
+                    || raw_email.as_deref() == Some(email.as_str())
+                    || raw_name
+                        .as_deref()
+                        .map(|n| n.eq_ignore_ascii_case(name))
+                        .unwrap_or(false);
+                if matched && !uid.is_empty() {
+                    return (Some(uid.to_string()), Some(name.to_string()));
+                }
+            }
+        }
+    }
+
+    (raw_id, raw_name)
+}
+
 async fn execute_tool(
     router: &Router,
     bearer: &str,
+    workspace_id: &str,
     tool: &str,
     args: &Value,
 ) -> Result<Value, String> {
     match tool {
+        "list_team_members" => {
+            let (_, v) = call_internal(
+                router,
+                Method::GET,
+                &format!("/workspaces/{workspace_id}/members"),
+                bearer,
+                None,
+            )
+            .await?;
+            Ok(v)
+        }
+        "invite_team_member" => {
+            let (_, v) = call_internal(
+                router,
+                Method::POST,
+                &format!("/workspaces/{workspace_id}/members"),
+                bearer,
+                Some(json!({
+                    "email": args["email"],
+                    "full_name": args.get("full_name"),
+                    "role": args["role"],
+                    "password": args["password"]
+                })),
+            )
+            .await?;
+            Ok(v)
+        }
+        "update_member_role" => {
+            let user_id = args["user_id"]
+                .as_str()
+                .ok_or_else(|| "user_id is required".to_string())?;
+            let (_, v) = call_internal(
+                router,
+                Method::PATCH,
+                &format!("/workspaces/{workspace_id}/members/{user_id}"),
+                bearer,
+                Some(json!({
+                    "role": args["role"]
+                })),
+            )
+            .await?;
+            Ok(v)
+        }
         "list_projects" => {
             let (_, v) = call_internal(router, Method::GET, "/projects", bearer, None).await?;
             Ok(v)
@@ -405,8 +617,150 @@ async fn execute_tool(
             Ok(v)
         }
         "create_task" => {
-            let (_, v) =
-                call_internal(router, Method::POST, "/tasks", bearer, Some(args.clone())).await?;
+            let (assignee_id, assignee_name) =
+                resolve_assignee(router, bearer, workspace_id, args).await;
+            let due_date = normalize_due_date(args.get("due_date"));
+            let description_md = args
+                .get("description_md")
+                .or_else(|| args.get("description"))
+                .cloned();
+            let mut payload = serde_json::Map::new();
+            payload.insert("project_id".into(), args["project_id"].clone());
+            payload.insert("title".into(), args["title"].clone());
+            if let Some(d) = description_md {
+                payload.insert("description_md".into(), d);
+            }
+            for key in [
+                "issue_type",
+                "priority",
+                "status",
+                "story_points",
+                "cycle_id",
+            ] {
+                if let Some(val) = args.get(key) {
+                    if !val.is_null() {
+                        payload.insert(key.into(), val.clone());
+                    }
+                }
+            }
+            if let Some(uid) = assignee_id {
+                payload.insert("assignee_id".into(), json!(uid));
+            }
+            if let Some(name) = assignee_name {
+                payload.insert("assignee_name".into(), json!(name));
+            }
+            if let Some(dd) = due_date {
+                payload.insert("due_date".into(), json!(dd));
+            }
+            let (_, v) = call_internal(
+                router,
+                Method::POST,
+                "/tasks",
+                bearer,
+                Some(Value::Object(payload)),
+            )
+            .await?;
+            Ok(v)
+        }
+        "update_task" => {
+            let task_id = args["task_id"]
+                .as_str()
+                .ok_or_else(|| "task_id is required".to_string())?;
+            let (assignee_id, assignee_name) =
+                resolve_assignee(router, bearer, workspace_id, args).await;
+            let due_date = normalize_due_date(args.get("due_date"));
+            let description_md = args
+                .get("description_md")
+                .or_else(|| args.get("description"))
+                .cloned();
+            let mut payload = serde_json::Map::new();
+            for key in [
+                "title",
+                "issue_type",
+                "priority",
+                "status",
+                "story_points",
+                "cycle_id",
+            ] {
+                if let Some(val) = args.get(key) {
+                    if !val.is_null() {
+                        payload.insert(key.into(), val.clone());
+                    }
+                }
+            }
+            if let Some(d) = description_md {
+                payload.insert("description_md".into(), d);
+            }
+            if let Some(uid) = assignee_id {
+                payload.insert("assignee_id".into(), json!(uid));
+            }
+            if let Some(name) = assignee_name {
+                payload.insert("assignee_name".into(), json!(name));
+            }
+            if let Some(dd) = due_date {
+                payload.insert("due_date".into(), json!(dd));
+            }
+            let (_, v) = call_internal(
+                router,
+                Method::PATCH,
+                &format!("/tasks/{task_id}"),
+                bearer,
+                Some(Value::Object(payload)),
+            )
+            .await?;
+            Ok(v)
+        }
+        "add_task_comment" => {
+            let task_id = args["task_id"]
+                .as_str()
+                .ok_or_else(|| "task_id is required".to_string())?;
+            let (_, v) = call_internal(
+                router,
+                Method::POST,
+                &format!("/tasks/{task_id}/comments"),
+                bearer,
+                Some(json!({ "body_md": args["body_md"] })),
+            )
+            .await?;
+            Ok(v)
+        }
+        "list_sprints" => {
+            let project_id = args["project_id"]
+                .as_str()
+                .ok_or_else(|| "project_id is required".to_string())?;
+            let (_, v) = call_internal(
+                router,
+                Method::GET,
+                &format!("/projects/{project_id}/cycles"),
+                bearer,
+                None,
+            )
+            .await?;
+            Ok(v)
+        }
+        "update_sprint" => {
+            let project_id = args["project_id"]
+                .as_str()
+                .ok_or_else(|| "project_id is required".to_string())?;
+            let cycle_id = args["cycle_id"]
+                .as_str()
+                .ok_or_else(|| "cycle_id is required".to_string())?;
+            let mut payload = serde_json::Map::new();
+            for key in ["name", "start_date", "end_date", "status"] {
+                if let Some(val) = args.get(key) {
+                    if !val.is_null() {
+                        payload.insert(key.into(), val.clone());
+                    }
+                }
+            }
+            let (_, v) = call_internal(
+                router,
+                Method::PATCH,
+                &format!("/projects/{project_id}/cycles/{cycle_id}"),
+                bearer,
+                Some(Value::Object(payload)),
+            )
+            .await?;
             Ok(v)
         }
         "move_task" => {

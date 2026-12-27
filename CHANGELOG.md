@@ -5,6 +5,15 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-27
+
+### Added
+- **MCP Team & Assignment Suite (`vercel-adapter/src/mcp.rs`)**:
+  - Added `list_team_members`, `invite_team_member`, and `update_member_role` MCP tools for managing workspace teammates directly from AI agents.
+  - Added `update_task` (assign/reassign by `assignee_id`, `assignee_email`, or `assignee_name` with automatic member lookup; set/change `due_date` accepting both `YYYY-MM-DD` and ISO-8601; update `priority`, `status`, `story_points`, `cycle_id`, `title`, and `description_md`).
+  - Added `add_task_comment`, `list_sprints`, and `update_sprint` (update sprint dates, name, or `planned`/`active`/`completed` status).
+  - Upgraded `create_task` to support `assignee_id`/`assignee_email`/`assignee_name`, `due_date`, and both `description_md` and `description`.
+
 ## [1.10.0] - 2026-12-27
 
 ### Added
