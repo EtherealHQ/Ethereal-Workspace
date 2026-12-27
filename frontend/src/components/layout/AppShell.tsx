@@ -512,61 +512,134 @@ export function AppShell() {
               </button>
             </div>
 
-            <nav className="flex-1 space-y-4 overflow-y-auto p-3">
-              <div className="space-y-1">
-                {NAV_ITEMS.map((item) => {
-                  const Icon = item.icon
-                  return (
-                    <NavLink
-                      key={item.to}
-                      to={item.to}
-                      end={item.end}
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={({ isActive }) =>
-                        `flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium ${
-                          isActive
-                            ? "bg-primary text-primary-foreground"
-                            : "text-sidebar-foreground hover:bg-muted"
-                        }`
-                      }
-                    >
-                      <Icon className="h-4 w-4" aria-hidden="true" />
-                      <span>{item.label}</span>
-                    </NavLink>
-                  )
-                })}
-              </div>
-
-              {sidebarProjects && sidebarProjects.length > 0 && (
+            <nav aria-label="Workspace switcher and trees" className="flex-1 space-y-5 overflow-y-auto p-3">
+              {/* Workspace Switcher */}
+              {workspaces.length > 1 && (
                 <div>
-                  <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Projects
+                  <p className="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Workspaces
                   </p>
-                  {sidebarProjects.map((p) => (
-                    <Link
-                      key={p.id}
-                      to={`/projects/${p.id}`}
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="flex min-h-10 items-center justify-between rounded-xl px-3 text-sm hover:bg-muted"
-                    >
-                      <span className="truncate">{p.name}</span>
-                      <span className="font-mono text-xs text-muted-foreground">{p.key}</span>
-                    </Link>
-                  ))}
+                  <div className="space-y-1">
+                    {workspaces.map((ws) => (
+                      <button
+                        key={ws.id}
+                        type="button"
+                        onClick={async () => {
+                          setMobileMenuOpen(false)
+                          if (ws.id !== activeWorkspace?.id) {
+                            await switchWorkspace(ws.id)
+                            queryClient.invalidateQueries()
+                          }
+                        }}
+                        className={`flex min-h-10 w-full items-center justify-between rounded-xl px-3 text-left text-sm ${
+                          ws.id === activeWorkspace?.id
+                            ? "bg-primary/10 font-medium text-primary"
+                            : "text-sidebar-foreground hover:bg-muted"
+                        }`}
+                      >
+                        <span className="truncate">{ws.name}</span>
+                        {ws.id === activeWorkspace?.id && (
+                          <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
+
+              {/* Projects Quick Jump */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between px-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Projects
+                  </p>
+                  <Link
+                    to="/projects"
+                    onClick={() => setMobileMenuOpen(false)}
+                    aria-label="Manage projects"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+                {sidebarProjects && sidebarProjects.length > 0 ? (
+                  <div className="space-y-0.5">
+                    {sidebarProjects.map((p) => (
+                      <Link
+                        key={p.id}
+                        to={`/projects/${p.id}`}
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={`flex min-h-10 items-center justify-between rounded-xl px-3 text-sm ${
+                          location.pathname === `/projects/${p.id}`
+                            ? "bg-primary text-primary-foreground font-medium"
+                            : "text-sidebar-foreground hover:bg-muted"
+                        }`}
+                      >
+                        <span className="truncate">{p.name}</span>
+                        <span className="font-mono text-xs opacity-75">{p.key}</span>
+                      </Link>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="px-2 text-xs text-muted-foreground">No projects yet.</p>
+                )}
+              </div>
+
+              {/* Nested Team Wiki Tree */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between px-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Team Wiki
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false)
+                      quickCreateDoc.mutate(undefined)
+                    }}
+                    aria-label="Create new wiki page"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+                {sidebarDocsTree && sidebarDocsTree.length > 0 ? (
+                  <ul className="space-y-0.5" onClick={() => setMobileMenuOpen(false)}>
+                    {sidebarDocsTree.map((node) => (
+                      <SidebarDocNode
+                        key={node.id}
+                        node={node}
+                        depth={0}
+                        pathname={location.pathname}
+                        onAddSubpage={(parentId) => quickCreateDoc.mutate(parentId)}
+                      />
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="px-2 text-xs text-muted-foreground">No wiki pages yet.</p>
+                )}
+              </div>
             </nav>
 
-            <div className="border-t border-border p-3">
+            <div className="space-y-2 border-t border-border p-3">
+              <div className="flex items-center gap-2.5 px-1">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
+                  {initials}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-medium text-foreground">{user?.full_name}</p>
+                  <p className="truncate text-[11px] text-muted-foreground">{user?.email}</p>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false)
                   logout()
                 }}
-                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-card px-3 text-sm font-medium text-card-foreground hover:bg-muted"
+                className="flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-border bg-card px-3 text-xs font-medium text-card-foreground hover:bg-muted"
               >
-                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Sign out</span>
               </button>
             </div>
@@ -745,7 +818,7 @@ export function AppShell() {
                 }
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />
-                <span>{item.label}</span>
+                <span>{item.label === "Team Wiki" ? "Wiki" : item.label}</span>
               </NavLink>
             )
           })}
