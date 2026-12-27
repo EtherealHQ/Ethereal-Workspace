@@ -1,6 +1,7 @@
 use crate::application::{
     AuthResponse, ChangePasswordInput, CreateCustomRoleInput, CreateWorkspaceInput,
-    IdentityUseCases, InitialSetupInput, InviteMemberInput, LoginInput, MeResponse, RegisterInput,
+    IdentityUseCases, InitialSetupInput, InviteMemberInput, LoginInput, MeResponse,
+    OtpRequestedResponse, RegisterInput, RequestOtpInput, ResetPasswordWithOtpInput,
     SwitchWorkspaceInput, UpdateBrandingInput, UpdateCustomRoleInput, UpdateMemberRoleInput,
     UserDto, WorkspaceSummaryDto,
 };
@@ -145,6 +146,22 @@ pub async fn complete_initial_setup(
 ) -> Result<impl IntoResponse, DomainError> {
     let res = uc.complete_initial_setup(input).await?;
     Ok(ApiResponse::ok(res).into_status_response(StatusCode::CREATED))
+}
+
+pub async fn request_email_otp(
+    State(uc): State<IdentityUseCases>,
+    Json(input): Json<RequestOtpInput>,
+) -> Result<Json<ApiResponse<OtpRequestedResponse>>, DomainError> {
+    let res = uc.request_email_otp(input).await?;
+    Ok(Json(ApiResponse::ok(res)))
+}
+
+pub async fn reset_password_with_otp(
+    State(uc): State<IdentityUseCases>,
+    Json(input): Json<ResetPasswordWithOtpInput>,
+) -> Result<Json<ApiResponse<UserDto>>, DomainError> {
+    let res = uc.reset_password_with_otp(input).await?;
+    Ok(Json(ApiResponse::ok(res)))
 }
 
 pub async fn change_password(

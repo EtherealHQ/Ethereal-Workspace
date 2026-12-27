@@ -134,6 +134,20 @@ impl InstanceBranding {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EmailOtp {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub email: String,
+    pub purpose: String,
+    #[serde(skip_serializing)]
+    pub code_hash: String,
+    pub attempts: i32,
+    pub expires_at: DateTime<Utc>,
+    pub consumed_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+
 /// Normalizes a workspace name into a URL-safe slug.
 pub fn slugify(input: &str) -> String {
     let mut slug = String::with_capacity(input.len());

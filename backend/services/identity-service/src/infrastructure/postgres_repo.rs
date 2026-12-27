@@ -1,5 +1,5 @@
 use crate::domain::{
-    entities::{CustomRole, InstanceBranding, MemberView, Membership, User, Workspace},
+    entities::{CustomRole, EmailOtp, InstanceBranding, MemberView, Membership, User, Workspace},
     repositories::IdentityRepository,
 };
 use async_trait::async_trait;
@@ -567,5 +567,82 @@ impl IdentityRepository for PostgresIdentityRepository {
         .await
         .map_err(map_sqlx_err)?;
         Ok(count > 0)
+    }
+
+    async fn create_email_otp(&self, otp: EmailOtp) -> Result<EmailOtp, DomainError> {
+        sqlx::query(
+            r#"
+            INSERT INTO identity.email_otps
+                (id, user_id, email, purpose, code_hash, attempts, expires_at, consumed_at, created_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            "#,
+        )
+        .bind(otp.id)
+        .bind(otp.user_id)
+        .bind(&otp.email)
+        .bind(&otp.purpose)
+        .bind(&otp.code_hash)
+        .bind(otp.attempts)
+        .bind(otp.expires_at)
+        .bind(otp.consumed_at)
+        .bind(otp.created_at)
+        .execute(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+        Ok(otp)
+    }
+
+    async fn find_latest_active_otp(
+        &self,
+        email: &str,
+        purpose: &str,
+    ) -> Result<Option<EmailOtp>, DomainError> {
+        let row = sqlx::query(
+            r#"
+            SELECT id, user_id, email, purpose, code_hash, attempts, expires_at, consumed_at, created_at
+            FROM identity.email_otps
+            WHERE email = $1 AND purpose = $2 AND consumed_at IS NULL AND expires_at > NOW()
+            ORDER BY created_at DESC
+            LIMIT 1
+            "#,
+        )
+        .bind(email)
+        .bind(purpose)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+
+        match row {
+            Some(r) => Ok(Some(EmailOtp {
+                id: r.try_get("id").map_err(map_sqlx_err)?,
+                user_id: r.try_get("user_id").map_err(map_sqlx_err)?,
+                email: r.try_get("email").map_err(map_sqlx_err)?,
+                purpose: r.try_get("purpose").map_err(map_sqlx_err)?,
+                code_hash: r.try_get("code_hash").map_err(map_sqlx_err)?,
+                attempts: r.try_get("attempts").map_err(map_sqlx_err)?,
+                expires_at: r.try_get("expires_at").map_err(map_sqlx_err)?,
+                consumed_at: r.try_get("consumed_at").map_err(map_sqlx_err)?,
+                created_at: r.try_get("created_at").map_err(map_sqlx_err)?,
+            })),
+            None => Ok(None),
+        }
+    }
+
+    async fn increment_otp_attempts(&self, otp_id: Uuid) -> Result<(), DomainError> {
+        sqlx::query("UPDATE identity.email_otps SET attempts = attempts + 1 WHERE id = $1")
+            .bind(otp_id)
+            .execute(&self.pool)
+            .await
+            .map_err(map_sqlx_err)?;
+        Ok(())
+    }
+
+    async fn consume_otp(&self, otp_id: Uuid) -> Result<(), DomainError> {
+        sqlx::query("UPDATE identity.email_otps SET consumed_at = NOW() WHERE id = $1")
+            .bind(otp_id)
+            .execute(&self.pool)
+            .await
+            .map_err(map_sqlx_err)?;
+        Ok(())
     }
 }

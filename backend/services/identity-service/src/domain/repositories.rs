@@ -1,5 +1,5 @@
 use crate::domain::entities::{
-    CustomRole, InstanceBranding, MemberView, Membership, User, Workspace,
+    CustomRole, EmailOtp, InstanceBranding, MemberView, Membership, User, Workspace,
 };
 use async_trait::async_trait;
 use shared_kernel::{DomainError, WorkspaceRole};
@@ -69,6 +69,16 @@ pub trait IdentityRepository: Send + Sync {
         branding: InstanceBranding,
     ) -> Result<InstanceBranding, DomainError>;
     async fn has_real_users(&self) -> Result<bool, DomainError>;
+
+    // Email OTP Verification (Forgot Password & Change Password)
+    async fn create_email_otp(&self, otp: EmailOtp) -> Result<EmailOtp, DomainError>;
+    async fn find_latest_active_otp(
+        &self,
+        email: &str,
+        purpose: &str,
+    ) -> Result<Option<EmailOtp>, DomainError>;
+    async fn increment_otp_attempts(&self, otp_id: Uuid) -> Result<(), DomainError>;
+    async fn consume_otp(&self, otp_id: Uuid) -> Result<(), DomainError>;
 }
 
 pub trait PasswordHasher: Send + Sync {
