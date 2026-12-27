@@ -5,6 +5,16 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-27
+
+### Added
+- **6-Digit Email OTP Verification (`identity.email_otps`, `20260101000006_email_otps.sql`)**:
+  - `POST /api/v1/auth/otp/request` (rate-limited with 60s UI resend cooldown, Argon2id-hashed 6-digit OTP, 10-minute expiration, max 5 attempts, anti-enumeration generic response, delivered via Resend API when `RESEND_API_KEY` is configured).
+  - **Forgot Password via Email OTP** (`POST /api/v1/auth/otp/reset-password` + `LoginPage.tsx` "Forgot password?" 2-step flow) allowing locked-out users to reset their password safely via email OTP.
+  - **OTP-Verified Change Password** (`POST /api/v1/auth/change-password` + `ProfilePage.tsx`) requiring both current password and a fresh 6-digit email OTP before saving a new password.
+- **Dedicated Profile & Security Page (`/profile`, `ProfilePage.tsx`)**:
+  - Clickable Profile navigation in Top Bar avatar pill, Desktop Sidebar footer, Mobile Drawer, and `Ctrl+K` (`G + U`), plus dismissible Ethereal UI `<Alert>` components across Login, Profile, and Team pages.
+
 ## [1.6.0] - 2026-12-27
 
 ### Added
