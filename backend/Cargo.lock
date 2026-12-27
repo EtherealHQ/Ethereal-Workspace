@@ -2400,6 +2400,7 @@ name = "vercel-adapter"
 version = "1.7.0"
 dependencies = [
  "axum",
+ "chrono",
  "docs-service",
  "identity-service",
  "project-service",

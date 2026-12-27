@@ -1,9 +1,9 @@
 use crate::application::{
-    AuthResponse, ChangePasswordInput, CreateCustomRoleInput, CreateWorkspaceInput,
-    IdentityUseCases, InitialSetupInput, InviteMemberInput, LoginInput, MeResponse,
-    OtpRequestedResponse, RegisterInput, RequestOtpInput, ResetPasswordWithOtpInput,
-    SwitchWorkspaceInput, UpdateBrandingInput, UpdateCustomRoleInput, UpdateMemberRoleInput,
-    UserDto, WorkspaceSummaryDto,
+    AuthResponse, ChangePasswordInput, CreateCustomRoleInput, CreateMcpTokenInput,
+    CreateWorkspaceInput, IdentityUseCases, InitialSetupInput, InviteMemberInput, LoginInput,
+    McpTokenResponse, MeResponse, OtpRequestedResponse, RegisterInput, RequestOtpInput,
+    ResetPasswordWithOtpInput, SwitchWorkspaceInput, UpdateBrandingInput, UpdateCustomRoleInput,
+    UpdateMemberRoleInput, UserDto, WorkspaceSummaryDto,
 };
 use crate::domain::{CustomRole, InstanceBranding, MemberView, Membership};
 use crate::presentation::extractors::AuthContext;
@@ -162,6 +162,15 @@ pub async fn reset_password_with_otp(
 ) -> Result<Json<ApiResponse<UserDto>>, DomainError> {
     let res = uc.reset_password_with_otp(input).await?;
     Ok(Json(ApiResponse::ok(res)))
+}
+
+pub async fn create_mcp_token(
+    State(uc): State<IdentityUseCases>,
+    AuthContext(ctx): AuthContext,
+    Json(input): Json<CreateMcpTokenInput>,
+) -> Result<Json<ApiResponse<McpTokenResponse>>, DomainError> {
+    let res = uc.create_mcp_token(&ctx, input).await?;
+    Ok(Json(ApiResponse::ok(res).with_request_id(ctx.request_id)))
 }
 
 pub async fn change_password(

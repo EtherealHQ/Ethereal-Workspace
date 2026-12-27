@@ -1,9 +1,9 @@
 use crate::application::dto::{
-    AuthResponse, ChangePasswordInput, CreateCustomRoleInput, CreateWorkspaceInput,
-    InitialSetupInput, InviteMemberInput, LoginInput, MeResponse, OtpRequestedResponse,
-    RegisterInput, RequestOtpInput, ResetPasswordWithOtpInput, SwitchWorkspaceInput,
-    UpdateBrandingInput, UpdateCustomRoleInput, UpdateMemberRoleInput, UserDto,
-    WorkspaceSummaryDto,
+    AuthResponse, ChangePasswordInput, CreateCustomRoleInput, CreateMcpTokenInput,
+    CreateWorkspaceInput, InitialSetupInput, InviteMemberInput, LoginInput, McpTokenResponse,
+    MeResponse, OtpRequestedResponse, RegisterInput, RequestOtpInput, ResetPasswordWithOtpInput,
+    SwitchWorkspaceInput, UpdateBrandingInput, UpdateCustomRoleInput, UpdateMemberRoleInput,
+    UserDto, WorkspaceSummaryDto,
 };
 use crate::domain::{
     entities::{
@@ -697,6 +697,46 @@ impl IdentityUseCases {
             .update_user_password(user_id, next_hash, false)
             .await?;
         Ok(UserDto::from(updated))
+    }
+
+    pub async fn create_mcp_token(
+        &self,
+        ctx: &RequestContext,
+        input: CreateMcpTokenInput,
+    ) -> Result<McpTokenResponse, DomainError> {
+        if ctx.role != WorkspaceRole::Owner {
+            return Err(DomainError::Forbidden(
+                "Only workspace Owners can generate MCP tokens".into(),
+            ));
+        }
+
+        let expiry = input.expiry.trim().to_ascii_lowercase();
+        let (ttl_secs, expires_at) = match expiry.as_str() {
+            "daily" => (86_400_i64, Some(Utc::now() + Duration::days(1))),
+            "weekly" => (604_800_i64, Some(Utc::now() + Duration::days(7))),
+            "monthly" => (2_592_000_i64, Some(Utc::now() + Duration::days(30))),
+            "never" => (315_360_000_i64, None), // 10 years (non-expiring)
+            _ => {
+                return Err(DomainError::Validation(
+                    "Invalid expiry option (expected daily, weekly, monthly, or never)".into(),
+                ));
+            }
+        };
+
+        let token = self.jwt.sign_with_ttl(
+            ctx.user_id,
+            ctx.email.clone(),
+            ctx.workspace_id,
+            ctx.role,
+            ctx.is_sandbox,
+            ttl_secs,
+        )?;
+
+        Ok(McpTokenResponse {
+            token,
+            expiry,
+            expires_at,
+        })
     }
 
     pub async fn change_password(
