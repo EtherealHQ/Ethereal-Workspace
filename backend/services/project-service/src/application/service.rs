@@ -1,12 +1,12 @@
 use crate::application::dto::{
-    CreateCommentInput, CreateCycleInput, CreateLabelInput, CreateProjectInput, CreateSubtaskInput,
-    CreateTaskInput, MoveTaskInput, ToggleSubtaskInput, UpdateCycleInput, UpdateProjectInput,
-    UpdateTaskInput,
+    CreateCommentInput, CreateCycleInput, CreateLabelInput, CreateProjectInput,
+    CreateShortcutInput, CreateSubtaskInput, CreateTaskInput, MoveTaskInput, ToggleSubtaskInput,
+    UpdateCycleInput, UpdateProjectInput, UpdateShortcutInput, UpdateTaskInput,
 };
 use crate::domain::{
     ActivityItem, Comment, Cycle, CycleStatus, DashboardKpis, DashboardSummary, IssueType, Label,
-    Project, ProjectRepository, ProjectStatus, Subtask, Task, TaskDetailView, TaskFilter,
-    TaskPriority, TaskStatus,
+    Project, ProjectRepository, ProjectStatus, Shortcut, ShortcutCategory, Subtask, Task,
+    TaskDetailView, TaskFilter, TaskPriority, TaskStatus,
 };
 use chrono::{Duration, Utc};
 use shared_kernel::{
@@ -827,5 +827,144 @@ impl ProjectUseCases {
             upcoming_deadlines,
             recent_activity,
         })
+    }
+
+    // --- Jira-style Project Shortcuts & Workspace Quick Links ---
+
+    fn validate_shortcut_url(raw: &str) -> Result<String, DomainError> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return Err(DomainError::Validation("Shortcut URL is required".into()));
+        }
+        let lower = trimmed.to_ascii_lowercase();
+        if !lower.starts_with("https://") && !lower.starts_with("http://") {
+            return Err(DomainError::Validation(
+                "Shortcut URL must start with https:// or http://".into(),
+            ));
+        }
+        Ok(trimmed.to_string())
+    }
+
+    pub async fn list_shortcuts(
+        &self,
+        ctx: &RequestContext,
+        project_id: Option<Uuid>,
+        workspace_only: bool,
+    ) -> Result<Vec<Shortcut>, DomainError> {
+        self.repo
+            .list_shortcuts(ctx.workspace_id, project_id, workspace_only)
+            .await
+    }
+
+    pub async fn create_shortcut(
+        &self,
+        ctx: &RequestContext,
+        input: CreateShortcutInput,
+    ) -> Result<Shortcut, DomainError> {
+        if !ctx.role.can_write_content() {
+            return Err(DomainError::Forbidden(
+                "Viewer role cannot manage shortcuts".into(),
+            ));
+        }
+        let title = input.title.trim();
+        if title.is_empty() {
+            return Err(DomainError::Validation("Shortcut title is required".into()));
+        }
+        let url = Self::validate_shortcut_url(&input.url)?;
+        if let Some(pid) = input.project_id {
+            self.repo
+                .find_project(ctx.workspace_id, pid)
+                .await?
+                .ok_or_else(|| DomainError::NotFound("Project not found".into()))?;
+        }
+        let now = Utc::now();
+        let shortcut = Shortcut {
+            id: Uuid::new_v4(),
+            workspace_id: ctx.workspace_id,
+            project_id: input.project_id,
+            title: title.to_string(),
+            url,
+            category: input.category.unwrap_or(ShortcutCategory::Custom),
+            description: input
+                .description
+                .map(|d| d.trim().to_string())
+                .filter(|d| !d.is_empty()),
+            is_pinned: input.is_pinned.unwrap_or(false),
+            created_by: ctx.user_id,
+            created_at: now,
+            updated_at: now,
+        };
+        let created = self.repo.create_shortcut(shortcut).await?;
+        let _ = self
+            .repo
+            .record_activity(ActivityItem {
+                id: Uuid::new_v4(),
+                workspace_id: ctx.workspace_id,
+                actor_id: ctx.user_id,
+                actor_name: Self::actor_display(ctx),
+                action: "added shortcut".into(),
+                target_type: "shortcut".into(),
+                target_id: created.id,
+                target_title: created.title.clone(),
+                created_at: now,
+            })
+            .await;
+        Ok(created)
+    }
+
+    pub async fn update_shortcut(
+        &self,
+        ctx: &RequestContext,
+        shortcut_id: Uuid,
+        input: UpdateShortcutInput,
+    ) -> Result<Shortcut, DomainError> {
+        if !ctx.role.can_write_content() {
+            return Err(DomainError::Forbidden(
+                "Viewer role cannot manage shortcuts".into(),
+            ));
+        }
+        let mut existing = self
+            .repo
+            .find_shortcut(ctx.workspace_id, shortcut_id)
+            .await?
+            .ok_or_else(|| DomainError::NotFound("Shortcut not found".into()))?;
+        if let Some(title) = input.title {
+            let trimmed = title.trim();
+            if trimmed.is_empty() {
+                return Err(DomainError::Validation(
+                    "Shortcut title cannot be empty".into(),
+                ));
+            }
+            existing.title = trimmed.to_string();
+        }
+        if let Some(url) = input.url {
+            existing.url = Self::validate_shortcut_url(&url)?;
+        }
+        if let Some(cat) = input.category {
+            existing.category = cat;
+        }
+        if let Some(desc) = input.description {
+            existing.description = desc.map(|d| d.trim().to_string()).filter(|d| !d.is_empty());
+        }
+        if let Some(pinned) = input.is_pinned {
+            existing.is_pinned = pinned;
+        }
+        existing.updated_at = Utc::now();
+        self.repo.update_shortcut(existing).await
+    }
+
+    pub async fn delete_shortcut(
+        &self,
+        ctx: &RequestContext,
+        shortcut_id: Uuid,
+    ) -> Result<(), DomainError> {
+        if !ctx.role.can_write_content() {
+            return Err(DomainError::Forbidden(
+                "Viewer role cannot delete shortcuts".into(),
+            ));
+        }
+        self.repo
+            .delete_shortcut(ctx.workspace_id, shortcut_id)
+            .await
     }
 }

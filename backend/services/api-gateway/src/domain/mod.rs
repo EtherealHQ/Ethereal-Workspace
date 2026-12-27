@@ -121,6 +121,8 @@ pub fn resolve_route(subpath: &str) -> Option<RouteResolution> {
         || normalized.starts_with("/tasks/")
         || normalized == "/notifications"
         || normalized.starts_with("/notifications/")
+        || normalized == "/shortcuts"
+        || normalized.starts_with("/shortcuts/")
     {
         return Some(RouteResolution {
             upstream: UpstreamService::Projects,

@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  ExternalLink,
   FileText,
   FlaskConical,
   FolderKanban,
@@ -28,7 +29,8 @@ import { Alert, AlertDescription, AlertTitle, Badge } from "@etherealui/react"
 import { useAuth } from "@/context/AuthContext"
 import { apiRequest } from "@/lib/api"
 import { getSavedDarkMode, setDarkModePreference } from "@/lib/theme"
-import type { DocTreeNode, DocumentItem, Project } from "@/lib/types"
+import type { DocTreeNode, DocumentItem, Project, Shortcut } from "@/lib/types"
+import { getShortcutIcon } from "@/components/shortcuts/ShortcutsBar"
 import { ThemePickerPopover } from "@/components/theme/ThemePickerPopover"
 import { NotificationBellPopover } from "@/components/notifications/NotificationBellPopover"
 import { GlobalCommandPalette } from "@/components/command/GlobalCommandPalette"
@@ -145,6 +147,12 @@ export function AppShell() {
     queryKey: ["docs-tree"],
     queryFn: () => apiRequest<DocTreeNode[]>("/docs/tree"),
   })
+
+  const { data: sidebarShortcuts } = useQuery({
+    queryKey: ["shortcuts", "workspace"],
+    queryFn: () => apiRequest<Shortcut[]>("/shortcuts?scope=workspace"),
+  })
+  const pinnedSidebarShortcuts = (sidebarShortcuts || []).filter((s) => s.is_pinned)
 
   const quickCreateDoc = useMutation({
     mutationFn: (parent_id?: string) =>
@@ -444,6 +452,42 @@ export function AppShell() {
                 ) : (
                   <li className="px-2 py-1 text-[11px] text-muted-foreground">No pages yet</li>
                 )}
+              </ul>
+            </div>
+          )}
+
+          {/* Jira-Style Pinned Workspace Shortcuts */}
+          {!sidebarCollapsed && pinnedSidebarShortcuts.length > 0 && (
+            <div>
+              <div className="mb-1 flex items-center justify-between px-2">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Shortcuts
+                </span>
+              </div>
+              <ul className="space-y-0.5">
+                {pinnedSidebarShortcuts.map((item) => {
+                  const Icon = getShortcutIcon(item.category)
+                  return (
+                    <li key={item.id}>
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={item.description ? `${item.title} (${item.description})` : item.url}
+                        className="group flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs text-sidebar-foreground/85 transition-colors hover:bg-muted hover:text-sidebar-foreground"
+                      >
+                        <span className="flex min-w-0 items-center gap-2 truncate">
+                          <Icon className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                          <span className="truncate">{item.title}</span>
+                        </span>
+                        <ExternalLink
+                          className="h-3 w-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100"
+                          aria-hidden="true"
+                        />
+                      </a>
+                    </li>
+                  )
+                })}
               </ul>
             </div>
           )}

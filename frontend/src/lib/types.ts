@@ -89,6 +89,28 @@ export type CycleStatus = "planned" | "active" | "completed"
 export type IssueType = "epic" | "story" | "task" | "bug"
 export type TaskStatus = "backlog" | "todo" | "in_progress" | "in_review" | "done"
 export type TaskPriority = "urgent" | "high" | "medium" | "low"
+export type ShortcutCategory =
+  | "website"
+  | "repo"
+  | "cloud"
+  | "design"
+  | "docs"
+  | "analytics"
+  | "custom"
+
+export interface Shortcut {
+  id: string
+  workspace_id: string
+  project_id?: string | null
+  title: string
+  url: string
+  category: ShortcutCategory
+  description?: string | null
+  is_pinned: boolean
+  created_by: string
+  created_at: string
+  updated_at: string
+}
 
 export interface Cycle {
   id: string

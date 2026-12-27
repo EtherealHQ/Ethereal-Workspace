@@ -1,10 +1,11 @@
 use crate::application::{
-    CreateCommentInput, CreateCycleInput, CreateLabelInput, CreateProjectInput, CreateSubtaskInput,
-    CreateTaskInput, MoveTaskInput, ProjectUseCases, ToggleSubtaskInput, UpdateCycleInput,
-    UpdateProjectInput, UpdateTaskInput,
+    CreateCommentInput, CreateCycleInput, CreateLabelInput, CreateProjectInput,
+    CreateShortcutInput, CreateSubtaskInput, CreateTaskInput, MoveTaskInput, ProjectUseCases,
+    ToggleSubtaskInput, UpdateCycleInput, UpdateProjectInput, UpdateShortcutInput, UpdateTaskInput,
 };
 use crate::domain::{
-    Comment, Cycle, DashboardSummary, Label, Project, Subtask, Task, TaskDetailView, TaskFilter,
+    Comment, Cycle, DashboardSummary, Label, Project, Shortcut, Subtask, Task, TaskDetailView,
+    TaskFilter,
 };
 use crate::presentation::extractors::AuthContext;
 use axum::{
@@ -281,4 +282,56 @@ pub async fn add_comment(
     Ok(ApiResponse::ok(comment)
         .with_request_id(ctx.request_id)
         .into_status_response(StatusCode::CREATED))
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct ShortcutListQuery {
+    pub project_id: Option<Uuid>,
+    pub scope: Option<String>,
+}
+
+pub async fn list_shortcuts(
+    State(uc): State<ProjectUseCases>,
+    AuthContext(ctx): AuthContext,
+    Query(query): Query<ShortcutListQuery>,
+) -> Result<Json<ApiResponse<Vec<Shortcut>>>, DomainError> {
+    let workspace_only = query.scope.as_deref() == Some("workspace");
+    let list = uc
+        .list_shortcuts(&ctx, query.project_id, workspace_only)
+        .await?;
+    Ok(Json(ApiResponse::ok(list).with_request_id(ctx.request_id)))
+}
+
+pub async fn create_shortcut(
+    State(uc): State<ProjectUseCases>,
+    AuthContext(ctx): AuthContext,
+    Json(input): Json<CreateShortcutInput>,
+) -> Result<impl IntoResponse, DomainError> {
+    let shortcut = uc.create_shortcut(&ctx, input).await?;
+    Ok(ApiResponse::ok(shortcut)
+        .with_request_id(ctx.request_id)
+        .into_status_response(StatusCode::CREATED))
+}
+
+pub async fn update_shortcut(
+    State(uc): State<ProjectUseCases>,
+    AuthContext(ctx): AuthContext,
+    Path(shortcut_id): Path<Uuid>,
+    Json(input): Json<UpdateShortcutInput>,
+) -> Result<Json<ApiResponse<Shortcut>>, DomainError> {
+    let shortcut = uc.update_shortcut(&ctx, shortcut_id, input).await?;
+    Ok(Json(
+        ApiResponse::ok(shortcut).with_request_id(ctx.request_id),
+    ))
+}
+
+pub async fn delete_shortcut(
+    State(uc): State<ProjectUseCases>,
+    AuthContext(ctx): AuthContext,
+    Path(shortcut_id): Path<Uuid>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, DomainError> {
+    uc.delete_shortcut(&ctx, shortcut_id).await?;
+    Ok(Json(
+        ApiResponse::ok(json!({ "deleted": true })).with_request_id(ctx.request_id),
+    ))
 }
