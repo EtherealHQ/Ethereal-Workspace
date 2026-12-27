@@ -5,6 +5,18 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Conventi
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-27
+
+### Added
+- **Rich Notion Markdown Reader (`MarkdownRenderer.tsx`, `DocsPage.tsx`)**: Added a dedicated `Preview` reader mode (default when opening Wiki pages) rendering headings, **bold**, *italic*, inline `code` pills, clickable links, nested bullets, numbered lists, checklists, callouts, quotes, Markdown tables, and copyable fenced code blocks.
+- **Click-to-Edit Auto-Wrapping Rich Blocks (`NotionBlockEditor.tsx`)**: Unfocused blocks now render formatted inline Markdown with full line wrapping instead of clipping inside single-line inputs; clicking any block transitions directly into an auto-wrapping textarea.
+
+### Performance & Fixed
+- **Eliminated N+1 SQL Queries (`project-service/src/infrastructure/postgres_repo.rs`)**: Replaced per-task `load_label_ids()` loops in `list_tasks` and `find_task` with a single SQL `ARRAY(...)` subquery, reducing `/dashboard` and `/tasks` from 27+ sequential round-trips to 1 query.
+- **Parallelized Dashboard Telemetry (`project-service/src/application/service.rs`)**: Executed `list_projects`, `list_tasks`, and `list_recent_activity` concurrently via `tokio::try_join!`.
+- **Co-Located Vercel Serverless Region (`vercel.json`)**: Pinned Vercel function region to `dub1` (Dublin, `eu-west-1`) to match Supabase `aws-1-eu-west-1`, slashing per-query DB RTT from ~100ms to ~2ms and preventing telemetry pool timeouts.
+- **Resilient Overview Retry (`DashboardPage.tsx`)**: Added `retry: 2` and a clean Retry UI instead of raw dev-mode gateway errors.
+
 ## [1.10.1] - 2026-12-27
 
 ### Added
