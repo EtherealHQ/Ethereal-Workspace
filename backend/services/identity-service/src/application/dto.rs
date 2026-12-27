@@ -34,11 +34,34 @@ pub struct InviteMemberInput {
     pub email: String,
     pub full_name: Option<String>,
     pub role: WorkspaceRole,
+    pub password: Option<String>,
+    pub custom_role_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct UpdateMemberRoleInput {
     pub role: WorkspaceRole,
+    pub custom_role_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ChangePasswordInput {
+    pub current_password: String,
+    pub new_password: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateCustomRoleInput {
+    pub name: String,
+    pub description: Option<String>,
+    pub permissions: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UpdateCustomRoleInput {
+    pub name: String,
+    pub description: Option<String>,
+    pub permissions: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -48,6 +71,7 @@ pub struct UserDto {
     pub full_name: String,
     pub avatar_url: Option<String>,
     pub is_sandbox: bool,
+    pub must_change_password: bool,
     pub created_at: DateTime<Utc>,
 }
 
@@ -59,6 +83,7 @@ impl From<User> for UserDto {
             full_name: u.full_name,
             avatar_url: u.avatar_url,
             is_sandbox: u.is_sandbox,
+            must_change_password: u.must_change_password,
             created_at: u.created_at,
         }
     }

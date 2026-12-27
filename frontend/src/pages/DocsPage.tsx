@@ -16,8 +16,10 @@ import {
   Save,
   Star,
   Trash2,
+  AtSign,
 } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle, Badge, Button, Skeleton } from "@etherealui/react"
+import { useAuth } from "@/context/AuthContext"
 import { apiRequest, ApiError } from "@/lib/api"
 import { NotionBlockEditor } from "@/components/docs/NotionBlockEditor"
 import type {
@@ -26,6 +28,7 @@ import type {
   DocTemplate,
   DocTreeNode,
   DocumentItem,
+  MemberView,
   Project,
 } from "@/lib/types"
 
@@ -39,10 +42,19 @@ const COVER_PRESETS: Array<{ label: string; value: string | null }> = [
 
 export function DocsPage() {
   const { docId } = useParams<{ docId: string }>()
+  const { activeWorkspace } = useAuth()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
   const [title, setTitle] = useState("")
+  const [mentionMenuOpen, setMentionMenuOpen] = useState(false)
+  const [mentionNotice, setMentionNotice] = useState<string | null>(null)
+
+  const { data: members } = useQuery({
+    queryKey: ["workspace-members", activeWorkspace?.id],
+    queryFn: () => apiRequest<MemberView[]>(`/workspaces/${activeWorkspace?.id}/members`),
+    enabled: Boolean(activeWorkspace?.id),
+  })
   const [content, setContent] = useState("")
   const [status, setStatus] = useState<DocStatus>("published")
   const [projectId, setProjectId] = useState<string>("")
@@ -303,6 +315,70 @@ export function DocsPage() {
               <span>MD</span>
             </button>
           </div>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setMentionMenuOpen((o) => !o)}
+              aria-label="Mention a teammate in this doc"
+              title="Tag / @mention a teammate"
+              className="inline-flex h-7 items-center gap-1 rounded-lg border border-border bg-card px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <AtSign className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Mention</span>
+            </button>
+            {mentionMenuOpen && (
+              <div className="absolute right-0 top-9 z-30 w-56 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-xl">
+                <p className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                  Tag & notify teammate
+                </p>
+                {(members ?? []).length === 0 ? (
+                  <p className="px-2 py-1.5 text-xs text-muted-foreground">No teammates yet.</p>
+                ) : (
+                  (members ?? []).map((m) => (
+                    <button
+                      key={m.user_id}
+                      type="button"
+                      onClick={async () => {
+                        setMentionMenuOpen(false)
+                        const nextContent = `${content}${content.endsWith("\n") || !content ? "" : "\n"}@${m.full_name} `
+                        setContent(nextContent)
+                        setSaveState("dirty")
+                        try {
+                          await apiRequest("/notifications/send", {
+                            method: "POST",
+                            body: JSON.stringify({
+                              to: m.email,
+                              subject: `You were tagged in doc "${title || "Untitled"}"`,
+                              body_text: `You were @mentioned in Team Wiki page "${title || "Untitled"}". Open Team Wiki to view and collaborate.`,
+                              event_type: "mention",
+                            }),
+                          })
+                          queryClient.invalidateQueries({ queryKey: ["workspace-notifications"] })
+                          setMentionNotice(`Tagged & notified @${m.full_name}`)
+                          setTimeout(() => setMentionNotice(null), 3000)
+                        } catch {
+                          // ignore if offline
+                        }
+                      }}
+                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-muted"
+                    >
+                      <span className="truncate font-medium text-foreground">{m.full_name}</span>
+                      <span className="ml-2 shrink-0 text-[10px] text-muted-foreground">
+                        {m.custom_role_name || m.role}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
+          {mentionNotice && (
+            <Badge variant="secondary" className="text-[11px]">
+              {mentionNotice}
+            </Badge>
+          )}
 
           <button
             type="button"

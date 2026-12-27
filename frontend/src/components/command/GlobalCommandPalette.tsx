@@ -8,6 +8,7 @@ import {
   Search,
   Settings,
   SquareCheck,
+  Users,
   X,
 } from "lucide-react"
 import { apiRequest } from "@/lib/api"
@@ -22,7 +23,8 @@ const QUICK_ROUTES = [
   { label: "Workspace Overview", path: "/", icon: LayoutDashboard, hint: "Dashboard" },
   { label: "Projects & Kanban Board", path: "/projects", icon: FolderKanban, hint: "Tasks" },
   { label: "Team Docs & Wiki", path: "/docs", icon: BookOpen, hint: "Knowledge" },
-  { label: "Workspace Settings & RBAC", path: "/settings", icon: Settings, hint: "Admin" },
+  { label: "Team, Accounts & Custom Roles", path: "/team", icon: Users, hint: "SoD RBAC" },
+  { label: "Workspace Settings & Branding", path: "/settings", icon: Settings, hint: "Admin" },
 ]
 
 export function GlobalCommandPalette({ open, onClose }: GlobalCommandPaletteProps) {

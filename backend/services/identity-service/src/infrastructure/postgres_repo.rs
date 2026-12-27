@@ -1,5 +1,5 @@
 use crate::domain::{
-    entities::{InstanceBranding, MemberView, Membership, User, Workspace},
+    entities::{CustomRole, InstanceBranding, MemberView, Membership, User, Workspace},
     repositories::IdentityRepository,
 };
 use async_trait::async_trait;
@@ -36,6 +36,7 @@ fn row_to_user(row: &sqlx::postgres::PgRow) -> Result<User, DomainError> {
         password_hash: row.try_get("password_hash").map_err(map_sqlx_err)?,
         avatar_url: row.try_get("avatar_url").map_err(map_sqlx_err)?,
         is_sandbox: row.try_get("is_sandbox").map_err(map_sqlx_err)?,
+        must_change_password: row.try_get("must_change_password").unwrap_or(false),
         created_at: row.try_get("created_at").map_err(map_sqlx_err)?,
         updated_at: row.try_get("updated_at").map_err(map_sqlx_err)?,
     })
@@ -61,6 +62,22 @@ fn row_to_membership(row: &sqlx::postgres::PgRow) -> Result<Membership, DomainEr
         workspace_id: row.try_get("workspace_id").map_err(map_sqlx_err)?,
         user_id: row.try_get("user_id").map_err(map_sqlx_err)?,
         role: WorkspaceRole::from_str(&role_str)?,
+        custom_role_id: row.try_get("custom_role_id").ok().flatten(),
+        created_at: row.try_get("created_at").map_err(map_sqlx_err)?,
+    })
+}
+
+fn row_to_custom_role(row: &sqlx::postgres::PgRow) -> Result<CustomRole, DomainError> {
+    let perms_val: serde_json::Value = row.try_get("permissions").map_err(map_sqlx_err)?;
+    let permissions: Vec<String> = serde_json::from_value(perms_val).unwrap_or_default();
+    Ok(CustomRole {
+        id: row.try_get("id").map_err(map_sqlx_err)?,
+        workspace_id: row.try_get("workspace_id").map_err(map_sqlx_err)?,
+        slug: row.try_get("slug").map_err(map_sqlx_err)?,
+        name: row.try_get("name").map_err(map_sqlx_err)?,
+        description: row.try_get("description").map_err(map_sqlx_err)?,
+        permissions,
+        is_system: row.try_get("is_system").map_err(map_sqlx_err)?,
         created_at: row.try_get("created_at").map_err(map_sqlx_err)?,
     })
 }
@@ -70,9 +87,9 @@ impl IdentityRepository for PostgresIdentityRepository {
     async fn create_user(&self, user: User) -> Result<User, DomainError> {
         let row = sqlx::query(
             r#"
-            INSERT INTO identity.users (id, email, full_name, password_hash, avatar_url, is_sandbox, created_at, updated_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-            RETURNING id, email, full_name, password_hash, avatar_url, is_sandbox, created_at, updated_at
+            INSERT INTO identity.users (id, email, full_name, password_hash, avatar_url, is_sandbox, must_change_password, created_at, updated_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            RETURNING id, email, full_name, password_hash, avatar_url, is_sandbox, must_change_password, created_at, updated_at
             "#,
         )
         .bind(user.id)
@@ -81,6 +98,7 @@ impl IdentityRepository for PostgresIdentityRepository {
         .bind(&user.password_hash)
         .bind(&user.avatar_url)
         .bind(user.is_sandbox)
+        .bind(user.must_change_password)
         .bind(user.created_at)
         .bind(user.updated_at)
         .fetch_one(&self.pool)
@@ -93,7 +111,7 @@ impl IdentityRepository for PostgresIdentityRepository {
     async fn find_user_by_email(&self, email: &str) -> Result<Option<User>, DomainError> {
         let row = sqlx::query(
             r#"
-            SELECT id, email, full_name, password_hash, avatar_url, is_sandbox, created_at, updated_at
+            SELECT id, email, full_name, password_hash, avatar_url, is_sandbox, must_change_password, created_at, updated_at
             FROM identity.users
             WHERE email = $1
             "#,
@@ -109,7 +127,7 @@ impl IdentityRepository for PostgresIdentityRepository {
     async fn find_user_by_id(&self, id: Uuid) -> Result<Option<User>, DomainError> {
         let row = sqlx::query(
             r#"
-            SELECT id, email, full_name, password_hash, avatar_url, is_sandbox, created_at, updated_at
+            SELECT id, email, full_name, password_hash, avatar_url, is_sandbox, must_change_password, created_at, updated_at
             FROM identity.users
             WHERE id = $1
             "#,
@@ -120,6 +138,31 @@ impl IdentityRepository for PostgresIdentityRepository {
         .map_err(map_sqlx_err)?;
 
         row.as_ref().map(row_to_user).transpose()
+    }
+
+    async fn update_user_password(
+        &self,
+        user_id: Uuid,
+        password_hash: String,
+        must_change_password: bool,
+    ) -> Result<User, DomainError> {
+        let row = sqlx::query(
+            r#"
+            UPDATE identity.users
+            SET password_hash = $2, must_change_password = $3, updated_at = NOW()
+            WHERE id = $1
+            RETURNING id, email, full_name, password_hash, avatar_url, is_sandbox, must_change_password, created_at, updated_at
+            "#,
+        )
+        .bind(user_id)
+        .bind(&password_hash)
+        .bind(must_change_password)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?
+        .ok_or_else(|| DomainError::NotFound("User not found".into()))?;
+
+        row_to_user(&row)
     }
 
     async fn create_workspace(&self, workspace: Workspace) -> Result<Workspace, DomainError> {
@@ -207,15 +250,16 @@ impl IdentityRepository for PostgresIdentityRepository {
     async fn create_membership(&self, membership: Membership) -> Result<Membership, DomainError> {
         let row = sqlx::query(
             r#"
-            INSERT INTO identity.memberships (id, workspace_id, user_id, role, created_at)
-            VALUES ($1, $2, $3, $4, $5)
-            RETURNING id, workspace_id, user_id, role, created_at
+            INSERT INTO identity.memberships (id, workspace_id, user_id, role, custom_role_id, created_at)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            RETURNING id, workspace_id, user_id, role, custom_role_id, created_at
             "#,
         )
         .bind(membership.id)
         .bind(membership.workspace_id)
         .bind(membership.user_id)
         .bind(membership.role.to_string())
+        .bind(membership.custom_role_id)
         .bind(membership.created_at)
         .fetch_one(&self.pool)
         .await
@@ -231,7 +275,7 @@ impl IdentityRepository for PostgresIdentityRepository {
     ) -> Result<Option<Membership>, DomainError> {
         let row = sqlx::query(
             r#"
-            SELECT id, workspace_id, user_id, role, created_at
+            SELECT id, workspace_id, user_id, role, custom_role_id, created_at
             FROM identity.memberships
             WHERE workspace_id = $1 AND user_id = $2
             "#,
@@ -248,9 +292,12 @@ impl IdentityRepository for PostgresIdentityRepository {
     async fn list_members(&self, workspace_id: Uuid) -> Result<Vec<MemberView>, DomainError> {
         let rows = sqlx::query(
             r#"
-            SELECT m.id AS membership_id, m.workspace_id, u.id AS user_id, u.email, u.full_name, u.avatar_url, m.role, m.created_at AS joined_at
+            SELECT m.id AS membership_id, m.workspace_id, u.id AS user_id, u.email, u.full_name,
+                   u.avatar_url, m.role, m.custom_role_id, r.name AS custom_role_name,
+                   r.permissions AS custom_permissions, m.created_at AS joined_at
             FROM identity.memberships m
             INNER JOIN identity.users u ON u.id = m.user_id
+            LEFT JOIN identity.workspace_roles r ON r.id = m.custom_role_id
             WHERE m.workspace_id = $1
             ORDER BY m.created_at ASC
             "#,
@@ -263,6 +310,10 @@ impl IdentityRepository for PostgresIdentityRepository {
         let mut out = Vec::with_capacity(rows.len());
         for row in &rows {
             let role_str: String = row.try_get("role").map_err(map_sqlx_err)?;
+            let perms_val: Option<serde_json::Value> = row.try_get("custom_permissions").ok();
+            let permissions: Vec<String> = perms_val
+                .and_then(|v| serde_json::from_value(v).ok())
+                .unwrap_or_default();
             out.push(MemberView {
                 membership_id: row.try_get("membership_id").map_err(map_sqlx_err)?,
                 workspace_id: row.try_get("workspace_id").map_err(map_sqlx_err)?,
@@ -271,6 +322,9 @@ impl IdentityRepository for PostgresIdentityRepository {
                 full_name: row.try_get("full_name").map_err(map_sqlx_err)?,
                 avatar_url: row.try_get("avatar_url").map_err(map_sqlx_err)?,
                 role: WorkspaceRole::from_str(&role_str)?,
+                custom_role_id: row.try_get("custom_role_id").ok().flatten(),
+                custom_role_name: row.try_get("custom_role_name").ok().flatten(),
+                permissions,
                 joined_at: row.try_get("joined_at").map_err(map_sqlx_err)?,
             });
         }
@@ -282,18 +336,20 @@ impl IdentityRepository for PostgresIdentityRepository {
         workspace_id: Uuid,
         user_id: Uuid,
         role: WorkspaceRole,
+        custom_role_id: Option<Uuid>,
     ) -> Result<Membership, DomainError> {
         let row = sqlx::query(
             r#"
             UPDATE identity.memberships
-            SET role = $3
+            SET role = $3, custom_role_id = $4
             WHERE workspace_id = $1 AND user_id = $2
-            RETURNING id, workspace_id, user_id, role, created_at
+            RETURNING id, workspace_id, user_id, role, custom_role_id, created_at
             "#,
         )
         .bind(workspace_id)
         .bind(user_id)
         .bind(role.to_string())
+        .bind(custom_role_id)
         .fetch_optional(&self.pool)
         .await
         .map_err(map_sqlx_err)?
@@ -321,6 +377,102 @@ impl IdentityRepository for PostgresIdentityRepository {
 
         if res.rows_affected() == 0 {
             return Err(DomainError::NotFound("Membership not found".into()));
+        }
+        Ok(())
+    }
+
+    async fn list_custom_roles(&self, workspace_id: Uuid) -> Result<Vec<CustomRole>, DomainError> {
+        let rows = sqlx::query(
+            r#"
+            SELECT id, workspace_id, slug, name, description, permissions, is_system, created_at
+            FROM identity.workspace_roles
+            WHERE workspace_id = $1
+            ORDER BY created_at ASC
+            "#,
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+
+        rows.iter().map(row_to_custom_role).collect()
+    }
+
+    async fn create_custom_role(&self, role: CustomRole) -> Result<CustomRole, DomainError> {
+        let perms = serde_json::to_value(&role.permissions)
+            .map_err(|e| DomainError::Internal(format!("Invalid permissions JSON: {e}")))?;
+        let row = sqlx::query(
+            r#"
+            INSERT INTO identity.workspace_roles (id, workspace_id, slug, name, description, permissions, is_system, created_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            RETURNING id, workspace_id, slug, name, description, permissions, is_system, created_at
+            "#,
+        )
+        .bind(role.id)
+        .bind(role.workspace_id)
+        .bind(&role.slug)
+        .bind(&role.name)
+        .bind(&role.description)
+        .bind(perms)
+        .bind(role.is_system)
+        .bind(role.created_at)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+
+        row_to_custom_role(&row)
+    }
+
+    async fn update_custom_role(
+        &self,
+        workspace_id: Uuid,
+        role_id: Uuid,
+        name: String,
+        description: String,
+        permissions: Vec<String>,
+    ) -> Result<CustomRole, DomainError> {
+        let perms = serde_json::to_value(&permissions)
+            .map_err(|e| DomainError::Internal(format!("Invalid permissions JSON: {e}")))?;
+        let row = sqlx::query(
+            r#"
+            UPDATE identity.workspace_roles
+            SET name = $3, description = $4, permissions = $5
+            WHERE workspace_id = $1 AND id = $2
+            RETURNING id, workspace_id, slug, name, description, permissions, is_system, created_at
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(role_id)
+        .bind(&name)
+        .bind(&description)
+        .bind(perms)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?
+        .ok_or_else(|| DomainError::NotFound("Custom role not found".into()))?;
+
+        row_to_custom_role(&row)
+    }
+
+    async fn delete_custom_role(
+        &self,
+        workspace_id: Uuid,
+        role_id: Uuid,
+    ) -> Result<(), DomainError> {
+        let res = sqlx::query(
+            r#"
+            DELETE FROM identity.workspace_roles
+            WHERE workspace_id = $1 AND id = $2
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(role_id)
+        .execute(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+
+        if res.rows_affected() == 0 {
+            return Err(DomainError::NotFound("Custom role not found".into()));
         }
         Ok(())
     }

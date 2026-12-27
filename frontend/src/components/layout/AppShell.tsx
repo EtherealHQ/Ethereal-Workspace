@@ -6,11 +6,13 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Eye,
+  EyeOff,
   FileText,
   FlaskConical,
   FolderKanban,
+  KeyRound,
   Keyboard,
-  Layers,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -22,11 +24,10 @@ import {
   Settings,
   Star,
   Sun,
-  Wifi,
-  WifiOff,
+  Users,
   X,
 } from "lucide-react"
-import { Badge } from "@etherealui/react"
+import { Badge, Button, Input } from "@etherealui/react"
 import { useAuth } from "@/context/AuthContext"
 import { apiRequest } from "@/lib/api"
 import { getSavedDarkMode, setDarkModePreference } from "@/lib/theme"
@@ -41,6 +42,7 @@ const NAV_ITEMS = [
   { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/projects", label: "Projects", icon: FolderKanban, end: true },
   { to: "/docs", label: "Team Wiki", icon: BookOpen, end: true },
+  { to: "/team", label: "Team", icon: Users, end: true },
   { to: "/settings", label: "Settings", icon: Settings, end: false },
 ]
 
@@ -123,7 +125,7 @@ function SidebarDocNode({
 }
 
 export function AppShell() {
-  const { user, activeWorkspace, workspaces, switchWorkspace, logout } = useAuth()
+  const { user, activeWorkspace, workspaces, switchWorkspace, changePassword, logout } = useAuth()
   const { branding } = useBranding()
   const navigate = useNavigate()
   const location = useLocation()
@@ -134,9 +136,12 @@ export function AppShell() {
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false)
   const [commandOpen, setCommandOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
-  const [isOnline, setIsOnline] = useState<boolean>(() =>
-    typeof navigator !== "undefined" ? navigator.onLine : true,
-  )
+  const [pwFormOpen, setPwFormOpen] = useState(false)
+  const [currPw, setCurrPw] = useState("")
+  const [nextPw, setNextPw] = useState("")
+  const [showPw, setShowPw] = useState(false)
+  const [pwStatus, setPwStatus] = useState<string | null>(null)
+  const [pwSaving, setPwSaving] = useState(false)
   const [isDark, setIsDark] = useState<boolean>(() => getSavedDarkMode())
   const gPressedAtRef = useRef<number>(0)
 
@@ -167,11 +172,6 @@ export function AppShell() {
   })
 
   useEffect(() => {
-    const onOnline = () => setIsOnline(true)
-    const onOffline = () => setIsOnline(false)
-    window.addEventListener("online", onOnline)
-    window.addEventListener("offline", onOffline)
-
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault()
@@ -210,6 +210,9 @@ export function AppShell() {
         } else if (key === "w") {
           e.preventDefault()
           navigate("/docs")
+        } else if (key === "t") {
+          e.preventDefault()
+          navigate("/team")
         } else if (key === "s") {
           e.preventDefault()
           navigate("/settings")
@@ -224,8 +227,6 @@ export function AppShell() {
     window.addEventListener("keydown", onKeyDown)
     window.addEventListener("ethereal-theme-change", onThemeChange)
     return () => {
-      window.removeEventListener("online", onOnline)
-      window.removeEventListener("offline", onOffline)
       window.removeEventListener("keydown", onKeyDown)
       window.removeEventListener("ethereal-theme-change", onThemeChange)
     }
@@ -492,16 +493,14 @@ export function AppShell() {
           aria-label="Mobile navigation"
         >
           <div
-            className="fixed inset-0 bg-black/25"
+            className="fixed inset-0"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative z-10 flex w-72 max-w-[85vw] flex-col border-r border-border bg-sidebar text-sidebar-foreground">
+          <div className="relative z-10 flex w-72 max-w-[85vw] flex-col border-r border-border bg-sidebar text-sidebar-foreground shadow-2xl">
             <div className="flex h-14 items-center justify-between border-b border-border px-4">
               <span className="flex items-center gap-2 font-semibold">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                  <Layers className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <span className="truncate text-sm">{activeWorkspace?.name || "Ethereal"}</span>
+                <BrandLogo variant="console" size="md" />
+                <span className="truncate text-sm">{activeWorkspace?.name || branding.app_name}</span>
               </span>
               <button
                 type="button"
@@ -588,7 +587,7 @@ export function AppShell() {
         )}
 
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-background/95 px-4 backdrop-blur-xs sm:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-background px-4 sm:px-6">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -616,18 +615,6 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-2">
-            <span
-              title={isOnline ? "Synced online" : "Offline mode"}
-              className="hidden items-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground md:inline-flex"
-            >
-              {isOnline ? (
-                <Wifi className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              ) : (
-                <WifiOff className="h-3.5 w-3.5 text-destructive" aria-hidden="true" />
-              )}
-              <span>{isOnline ? "Synced" : "Offline"}</span>
-            </span>
-
             <button
               type="button"
               onClick={() => setShortcutsOpen(true)}
@@ -657,6 +644,82 @@ export function AppShell() {
           </div>
         </header>
 
+        {/* First-Time Login Password Change Prompt */}
+        {user?.must_change_password && (
+          <div className="border-b border-primary/30 bg-primary/10 px-4 py-2.5 sm:px-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-foreground">
+                <KeyRound className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                <span className="font-medium">
+                  First-time login detected: please update your temporary password to secure your account.
+                </span>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                onClick={() => setPwFormOpen((v) => !v)}
+              >
+                {pwFormOpen ? "Hide form" : "Change password now"}
+              </Button>
+            </div>
+            {pwFormOpen && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault()
+                  setPwStatus(null)
+                  setPwSaving(true)
+                  try {
+                    await changePassword(currPw, nextPw)
+                    setCurrPw("")
+                    setNextPw("")
+                    setPwFormOpen(false)
+                  } catch (err) {
+                    setPwStatus(err instanceof Error ? err.message : "Failed to change password.")
+                  } finally {
+                    setPwSaving(false)
+                  }
+                }}
+                className="mt-3 flex flex-wrap items-end gap-2"
+              >
+                <div className="relative w-52">
+                  <Input
+                    type={showPw ? "text" : "password"}
+                    required
+                    value={currPw}
+                    onChange={(e) => setCurrPw(e.target.value)}
+                    placeholder="Current temp password"
+                    className="h-9 pr-8 text-xs"
+                  />
+                </div>
+                <div className="relative w-56">
+                  <Input
+                    type={showPw ? "text" : "password"}
+                    required
+                    minLength={8}
+                    value={nextPw}
+                    onChange={(e) => setNextPw(e.target.value)}
+                    placeholder="New password (min 8 chars)"
+                    className="h-9 pr-8 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPw((v) => !v)}
+                    aria-label={showPw ? "Hide passwords" : "Show passwords"}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    {showPw ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
+                <Button type="submit" size="sm" variant="primary" disabled={pwSaving}>
+                  {pwSaving ? "Updating..." : "Save new password"}
+                </Button>
+                {pwStatus && <span className="text-xs text-destructive">{pwStatus}</span>}
+              </form>
+            )}
+          </div>
+        )}
+
         <main className="flex-1 overflow-x-hidden px-3 py-4 pb-20 sm:px-5 lg:pb-6">
           <div className="w-full">
             <Outlet />
@@ -666,7 +729,7 @@ export function AppShell() {
         {/* Mobile Bottom Navigation */}
         <nav
           aria-label="Mobile quick navigation"
-          className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-4 border-t border-border bg-sidebar/95 backdrop-blur-xs lg:hidden"
+          className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 border-t border-border bg-sidebar lg:hidden"
         >
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon

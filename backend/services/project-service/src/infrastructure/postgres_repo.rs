@@ -3,7 +3,7 @@ use crate::domain::{
     ProjectStatus, Subtask, Task, TaskFilter, TaskPriority, TaskStatus,
 };
 use async_trait::async_trait;
-use shared_kernel::DomainError;
+use shared_kernel::{DomainError, SentEmailRecord};
 use sqlx::{PgPool, Row};
 use std::str::FromStr;
 use uuid::Uuid;
@@ -730,6 +730,69 @@ impl ProjectRepository for PostgresProjectRepository {
                 target_id: row.try_get("target_id").map_err(map_sqlx_err)?,
                 target_title: row.try_get("target_title").map_err(map_sqlx_err)?,
                 created_at: row.try_get("created_at").map_err(map_sqlx_err)?,
+            });
+        }
+        Ok(out)
+    }
+
+    async fn record_notification(&self, record: SentEmailRecord) -> Result<(), DomainError> {
+        sqlx::query(
+            r#"
+            INSERT INTO projects.notifications
+                (id, workspace_id, to_email, subject, body, event_type, delivery_status, provider_id, created_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            "#,
+        )
+        .bind(record.id)
+        .bind(record.workspace_id)
+        .bind(&record.to)
+        .bind(&record.subject)
+        .bind(&record.body_text)
+        .bind(&record.event_type)
+        .bind(&record.status)
+        .bind(&record.provider)
+        .bind(record.sent_at)
+        .execute(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+        Ok(())
+    }
+
+    async fn list_notifications(
+        &self,
+        workspace_id: Uuid,
+        limit: usize,
+    ) -> Result<Vec<SentEmailRecord>, DomainError> {
+        let rows = sqlx::query(
+            r#"
+            SELECT id, workspace_id, to_email, subject, body, event_type, delivery_status, provider_id, created_at
+            FROM projects.notifications
+            WHERE workspace_id = $1
+            ORDER BY created_at DESC
+            LIMIT $2
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(limit as i64)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+
+        let mut out = Vec::with_capacity(rows.len());
+        for row in rows {
+            out.push(SentEmailRecord {
+                id: row.try_get("id").map_err(map_sqlx_err)?,
+                workspace_id: row.try_get("workspace_id").map_err(map_sqlx_err)?,
+                to: row.try_get("to_email").map_err(map_sqlx_err)?,
+                subject: row.try_get("subject").map_err(map_sqlx_err)?,
+                body_text: row.try_get("body").map_err(map_sqlx_err)?,
+                event_type: row.try_get("event_type").map_err(map_sqlx_err)?,
+                status: row.try_get("delivery_status").map_err(map_sqlx_err)?,
+                provider: row
+                    .try_get::<Option<String>, _>("provider_id")
+                    .map_err(map_sqlx_err)?
+                    .unwrap_or_else(|| "sandbox-outbox".to_string()),
+                sent_at: row.try_get("created_at").map_err(map_sqlx_err)?,
             });
         }
         Ok(out)
