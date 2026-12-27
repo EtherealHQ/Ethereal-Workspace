@@ -66,7 +66,7 @@ export function ProfilePage() {
         text:
           res.delivery_provider === "resend"
             ? `A 6-digit verification code has been emailed to ${user.email}. Check your inbox (valid 10 minutes).`
-            : `OTP generated for ${user.email}. Configure RESEND_API_KEY in Vercel to deliver live emails.`,
+            : `Verification code generated for ${user.email}. If it does not arrive shortly, contact your workspace administrator.`,
       })
     } catch (err) {
       setFeedback({

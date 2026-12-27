@@ -206,7 +206,7 @@ export function LoginPage() {
       if (err instanceof ApiError) {
         setError(err.message)
       } else {
-        setError("Unable to provision sandbox session. Verify the API gateway is running.")
+        setError("Unable to start demo session right now. Please try again in a moment.")
       }
     } finally {
       setSandboxLoading(false)
