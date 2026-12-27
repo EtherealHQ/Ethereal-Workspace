@@ -10,6 +10,9 @@ use tower_http::trace::TraceLayer;
 
 pub fn api_router(use_cases: IdentityUseCases) -> Router {
     Router::new()
+        .route("/branding", get(handlers::get_branding))
+        .route("/branding/setup", post(handlers::complete_initial_setup))
+        .route("/branding/settings", patch(handlers::update_branding))
         .route("/auth/register", post(handlers::register))
         .route("/auth/login", post(handlers::login))
         .route("/auth/sandbox", post(handlers::start_sandbox))

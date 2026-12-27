@@ -24,6 +24,18 @@ interface AuthContextValue {
     password: string
     workspace_name?: string
   }) => Promise<void>
+  completeSetup: (payload: {
+    app_name: string
+    tagline?: string
+    login_logo_url?: string
+    console_logo_url?: string
+    default_theme?: string
+    sandbox_enabled?: boolean
+    admin_email: string
+    admin_full_name: string
+    admin_password: string
+    workspace_name?: string
+  }) => Promise<void>
   startSandbox: () => Promise<void>
   switchWorkspace: (workspaceId: string) => Promise<void>
   createWorkspace: (name: string, icon?: string) => Promise<WorkspaceSummaryDto>
@@ -121,6 +133,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [applyAuth],
   )
 
+  const completeSetup = useCallback(
+    async (payload: {
+      app_name: string
+      tagline?: string
+      login_logo_url?: string
+      console_logo_url?: string
+      default_theme?: string
+      sandbox_enabled?: boolean
+      admin_email: string
+      admin_full_name: string
+      admin_password: string
+      workspace_name?: string
+    }) => {
+      const res = await apiRequest<AuthResponse>("/branding/setup", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      })
+      applyAuth(res)
+    },
+    [applyAuth],
+  )
+
   const startSandbox = useCallback(async () => {
     const res = await apiRequest<AuthResponse>("/auth/sandbox", {
       method: "POST",
@@ -167,6 +201,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         workspaces: session?.workspaces ?? [],
         login,
         register,
+        completeSetup,
         startSandbox,
         switchWorkspace,
         createWorkspace,

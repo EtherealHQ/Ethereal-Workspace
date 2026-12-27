@@ -34,6 +34,8 @@ import type { DocTreeNode, DocumentItem, Project } from "@/lib/types"
 import { ThemePickerPopover } from "@/components/theme/ThemePickerPopover"
 import { NotificationBellPopover } from "@/components/notifications/NotificationBellPopover"
 import { GlobalCommandPalette } from "@/components/command/GlobalCommandPalette"
+import { BrandLogo } from "@/components/branding/BrandLogo"
+import { useBranding } from "@/context/BrandingContext"
 
 const NAV_ITEMS = [
   { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
@@ -122,6 +124,7 @@ function SidebarDocNode({
 
 export function AppShell() {
   const { user, activeWorkspace, workspaces, switchWorkspace, logout } = useAuth()
+  const { branding } = useBranding()
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
@@ -260,11 +263,9 @@ export function AppShell() {
               className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
             >
               <span className="flex min-w-0 items-center gap-2">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                  <Layers className="h-4 w-4" aria-hidden="true" />
-                </span>
+                <BrandLogo variant="console" size="md" />
                 <span className="truncate text-sm font-semibold text-sidebar-foreground">
-                  {activeWorkspace?.name || "Ethereal"}
+                  {activeWorkspace?.name || branding.app_name}
                 </span>
               </span>
               <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -272,10 +273,10 @@ export function AppShell() {
           ) : (
             <Link
               to="/"
-              aria-label="Ethereal Workspace Home"
-              className="mx-auto flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground"
+              aria-label={`${branding.app_name} Home`}
+              className="mx-auto flex h-9 w-9 items-center justify-center rounded-lg"
             >
-              <Layers className="h-4 w-4" aria-hidden="true" />
+              <BrandLogo variant="console" size="lg" />
             </Link>
           )}
 

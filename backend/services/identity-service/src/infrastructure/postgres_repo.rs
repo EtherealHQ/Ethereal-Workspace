@@ -1,5 +1,5 @@
 use crate::domain::{
-    entities::{MemberView, Membership, User, Workspace},
+    entities::{InstanceBranding, MemberView, Membership, User, Workspace},
     repositories::IdentityRepository,
 };
 use async_trait::async_trait;
@@ -323,5 +323,93 @@ impl IdentityRepository for PostgresIdentityRepository {
             return Err(DomainError::NotFound("Membership not found".into()));
         }
         Ok(())
+    }
+
+    async fn get_branding(&self) -> Result<Option<InstanceBranding>, DomainError> {
+        let row = sqlx::query(
+            r#"
+            SELECT app_name, tagline, login_logo_url, console_logo_url, default_theme,
+                   sandbox_enabled, setup_completed, updated_at
+            FROM identity.instance_settings
+            WHERE id = 1
+            "#,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+
+        match row {
+            Some(r) => Ok(Some(InstanceBranding {
+                app_name: r.try_get("app_name").map_err(map_sqlx_err)?,
+                tagline: r.try_get("tagline").map_err(map_sqlx_err)?,
+                login_logo_url: r.try_get("login_logo_url").map_err(map_sqlx_err)?,
+                console_logo_url: r.try_get("console_logo_url").map_err(map_sqlx_err)?,
+                default_theme: r.try_get("default_theme").map_err(map_sqlx_err)?,
+                sandbox_enabled: r.try_get("sandbox_enabled").map_err(map_sqlx_err)?,
+                setup_completed: r.try_get("setup_completed").map_err(map_sqlx_err)?,
+                updated_at: r.try_get("updated_at").map_err(map_sqlx_err)?,
+            })),
+            None => Ok(None),
+        }
+    }
+
+    async fn save_branding(
+        &self,
+        branding: InstanceBranding,
+    ) -> Result<InstanceBranding, DomainError> {
+        let row = sqlx::query(
+            r#"
+            INSERT INTO identity.instance_settings
+                (id, app_name, tagline, login_logo_url, console_logo_url, default_theme, sandbox_enabled, setup_completed, updated_at)
+            VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8)
+            ON CONFLICT (id) DO UPDATE SET
+                app_name = EXCLUDED.app_name,
+                tagline = EXCLUDED.tagline,
+                login_logo_url = EXCLUDED.login_logo_url,
+                console_logo_url = EXCLUDED.console_logo_url,
+                default_theme = EXCLUDED.default_theme,
+                sandbox_enabled = EXCLUDED.sandbox_enabled,
+                setup_completed = EXCLUDED.setup_completed,
+                updated_at = EXCLUDED.updated_at
+            RETURNING app_name, tagline, login_logo_url, console_logo_url, default_theme,
+                      sandbox_enabled, setup_completed, updated_at
+            "#,
+        )
+        .bind(&branding.app_name)
+        .bind(&branding.tagline)
+        .bind(&branding.login_logo_url)
+        .bind(&branding.console_logo_url)
+        .bind(&branding.default_theme)
+        .bind(branding.sandbox_enabled)
+        .bind(branding.setup_completed)
+        .bind(branding.updated_at)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+
+        Ok(InstanceBranding {
+            app_name: row.try_get("app_name").map_err(map_sqlx_err)?,
+            tagline: row.try_get("tagline").map_err(map_sqlx_err)?,
+            login_logo_url: row.try_get("login_logo_url").map_err(map_sqlx_err)?,
+            console_logo_url: row.try_get("console_logo_url").map_err(map_sqlx_err)?,
+            default_theme: row.try_get("default_theme").map_err(map_sqlx_err)?,
+            sandbox_enabled: row.try_get("sandbox_enabled").map_err(map_sqlx_err)?,
+            setup_completed: row.try_get("setup_completed").map_err(map_sqlx_err)?,
+            updated_at: row.try_get("updated_at").map_err(map_sqlx_err)?,
+        })
+    }
+
+    async fn has_real_users(&self) -> Result<bool, DomainError> {
+        let count: i64 = sqlx::query_scalar(
+            r#"
+            SELECT COUNT(*)::BIGINT
+            FROM identity.users
+            WHERE is_sandbox = FALSE
+            "#,
+        )
+        .fetch_one(&self.pool)
+        .await
+        .map_err(map_sqlx_err)?;
+        Ok(count > 0)
     }
 }
