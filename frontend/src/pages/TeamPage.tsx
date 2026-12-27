@@ -310,7 +310,10 @@ export function TeamPage() {
       </div>
 
       {feedback && (
-        <Alert variant={feedback.type === "err" ? "destructive" : "default"}>
+        <Alert
+          variant={feedback.type === "err" ? "destructive" : "success"}
+          onClose={() => setFeedback(null)}
+        >
           <AlertTitle>{feedback.type === "err" ? "Error" : "Saved"}</AlertTitle>
           <AlertDescription>{feedback.text}</AlertDescription>
         </Alert>

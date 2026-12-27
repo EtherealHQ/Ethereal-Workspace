@@ -66,6 +66,20 @@ export function LoginPage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
+
+    if (!email.trim() || !email.includes("@")) {
+      setError("Please enter a valid work email address.")
+      return
+    }
+    if (password.length < 8) {
+      setError("Password must be at least 8 characters long.")
+      return
+    }
+    if (mode === "setup" && !fullName.trim()) {
+      setError("Please enter the workspace Owner's full name.")
+      return
+    }
+
     setSubmitting(true)
     try {
       if (mode === "setup") {
@@ -74,21 +88,22 @@ export function LoginPage() {
           tagline: brandTagline.trim() || undefined,
           login_logo_url: loginLogoUrl.trim() || undefined,
           console_logo_url: consoleLogoUrl.trim() || loginLogoUrl.trim() || undefined,
-          admin_email: email,
-          admin_full_name: fullName,
+          admin_email: email.trim(),
+          admin_full_name: fullName.trim(),
           admin_password: password,
           workspace_name: workspaceName.trim() || brandName.trim() || undefined,
         })
         await refreshBranding()
       } else {
-        await login(email, password)
+        await login(email.trim(), password)
       }
       navigate("/", { replace: true })
     } catch (err) {
       if (err instanceof ApiError) {
-        setError(err.message)
+        const cleanMsg = err.message.replace(/^(Unauthorized|Validation failed|Conflict):\s*/i, "")
+        setError(cleanMsg || "Invalid email or password.")
       } else {
-        setError("Unable to reach the workspace API. Verify the backend server is running.")
+        setError("Unable to reach the workspace API. Verify the server is online and try again.")
       }
     } finally {
       setSubmitting(false)
@@ -222,13 +237,15 @@ export function LoginPage() {
           )}
 
           {error && (
-            <Alert variant="destructive">
-              <AlertTitle>Authentication error</AlertTitle>
+            <Alert variant="destructive" onClose={() => setError(null)}>
+              <AlertTitle>
+                {mode === "setup" ? "Setup failed" : "Sign in failed"}
+              </AlertTitle>
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
             {mode === "setup" && (
               <div className="space-y-3 rounded-xl border border-border bg-background p-3.5">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">

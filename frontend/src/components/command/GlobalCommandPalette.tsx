@@ -8,6 +8,7 @@ import {
   Search,
   Settings,
   SquareCheck,
+  UserCircle,
   Users,
   X,
 } from "lucide-react"
@@ -24,6 +25,7 @@ const QUICK_ROUTES = [
   { label: "Projects & Kanban Board", path: "/projects", icon: FolderKanban, hint: "Tasks" },
   { label: "Team Docs & Wiki", path: "/docs", icon: BookOpen, hint: "Knowledge" },
   { label: "Team, Accounts & Custom Roles", path: "/team", icon: Users, hint: "SoD RBAC" },
+  { label: "My Profile & Password Security", path: "/profile", icon: UserCircle, hint: "Account" },
   { label: "Workspace Settings & Branding", path: "/settings", icon: Settings, hint: "Admin" },
 ]
 

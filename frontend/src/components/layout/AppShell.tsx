@@ -6,12 +6,9 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Eye,
-  EyeOff,
   FileText,
   FlaskConical,
   FolderKanban,
-  KeyRound,
   Keyboard,
   LayoutDashboard,
   LogOut,
@@ -27,7 +24,7 @@ import {
   Users,
   X,
 } from "lucide-react"
-import { Badge, Button, Input } from "@etherealui/react"
+import { Alert, AlertDescription, AlertTitle, Badge } from "@etherealui/react"
 import { useAuth } from "@/context/AuthContext"
 import { apiRequest } from "@/lib/api"
 import { getSavedDarkMode, setDarkModePreference } from "@/lib/theme"
@@ -125,7 +122,7 @@ function SidebarDocNode({
 }
 
 export function AppShell() {
-  const { user, activeWorkspace, workspaces, switchWorkspace, changePassword, logout } = useAuth()
+  const { user, activeWorkspace, workspaces, switchWorkspace, logout } = useAuth()
   const { branding } = useBranding()
   const navigate = useNavigate()
   const location = useLocation()
@@ -136,12 +133,6 @@ export function AppShell() {
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false)
   const [commandOpen, setCommandOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
-  const [pwFormOpen, setPwFormOpen] = useState(false)
-  const [currPw, setCurrPw] = useState("")
-  const [nextPw, setNextPw] = useState("")
-  const [showPw, setShowPw] = useState(false)
-  const [pwStatus, setPwStatus] = useState<string | null>(null)
-  const [pwSaving, setPwSaving] = useState(false)
   const [isDark, setIsDark] = useState<boolean>(() => getSavedDarkMode())
   const gPressedAtRef = useRef<number>(0)
 
@@ -213,6 +204,9 @@ export function AppShell() {
         } else if (key === "t") {
           e.preventDefault()
           navigate("/team")
+        } else if (key === "u") {
+          e.preventDefault()
+          navigate("/profile")
         } else if (key === "s") {
           e.preventDefault()
           navigate("/settings")
@@ -455,20 +449,28 @@ export function AppShell() {
           )}
         </nav>
 
-        {/* User Footer */}
+        {/* User Footer -> Clickable Profile Link */}
         <div className="border-t border-border p-3">
-          <div className={`flex items-center gap-2.5 ${sidebarCollapsed ? "justify-center" : ""}`}>
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground">
-              {initials}
-            </div>
-            {!sidebarCollapsed && (
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-semibold text-sidebar-foreground">
-                  {user?.full_name}
-                </p>
-                <p className="truncate text-[11px] text-muted-foreground">{user?.email}</p>
+          <div className={`flex items-center gap-2 ${sidebarCollapsed ? "justify-center" : ""}`}>
+            <Link
+              to="/profile"
+              title="My Profile & Security"
+              className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1 transition-colors hover:bg-muted ${
+                location.pathname === "/profile" ? "bg-muted" : ""
+              } ${sidebarCollapsed ? "justify-center flex-none" : ""}`}
+            >
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
+                {initials}
               </div>
-            )}
+              {!sidebarCollapsed && (
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-semibold text-sidebar-foreground">
+                    {user?.full_name}
+                  </p>
+                  <p className="truncate text-[11px] text-muted-foreground">{user?.email}</p>
+                </div>
+              )}
+            </Link>
             {!sidebarCollapsed && (
               <button
                 type="button"
@@ -622,15 +624,19 @@ export function AppShell() {
             </nav>
 
             <div className="space-y-2 border-t border-border p-3">
-              <div className="flex items-center gap-2.5 px-1">
+              <Link
+                to="/profile"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2.5 rounded-xl p-1.5 hover:bg-muted"
+              >
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
                   {initials}
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-medium text-foreground">{user?.full_name}</p>
-                  <p className="truncate text-[11px] text-muted-foreground">{user?.email}</p>
+                  <p className="truncate text-[11px] text-muted-foreground">View profile & security</p>
                 </div>
-              </div>
+              </Link>
               <button
                 type="button"
                 onClick={() => {
@@ -714,82 +720,47 @@ export function AppShell() {
                 <Moon className="h-4 w-4" aria-hidden="true" />
               )}
             </button>
+
+            <Link
+              to="/profile"
+              aria-label="My Profile & Security"
+              title={`${user?.full_name || "Profile"} — Profile & Security`}
+              className={`relative inline-flex h-9 w-9 items-center justify-center rounded-xl border text-xs font-semibold transition-colors ${
+                location.pathname === "/profile"
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-card text-card-foreground hover:bg-muted"
+              }`}
+            >
+              <span>{initials}</span>
+              {user?.must_change_password && (
+                <span
+                  aria-label="Password update required"
+                  className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-background"
+                />
+              )}
+            </Link>
           </div>
         </header>
 
-        {/* First-Time Login Password Change Prompt */}
-        {user?.must_change_password && (
-          <div className="border-b border-primary/30 bg-primary/10 px-4 py-2.5 sm:px-6">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-2 text-foreground">
-                <KeyRound className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                <span className="font-medium">
-                  First-time login detected: please update your temporary password to secure your account.
-                </span>
+        {/* Clean Ethereal UI Alert Banner for First-Time Login Password Update */}
+        {user?.must_change_password && location.pathname !== "/profile" && (
+          <div className="px-3 pt-3 sm:px-5">
+            <Alert variant="warning">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <AlertTitle>First-time login: temporary password detected</AlertTitle>
+                  <AlertDescription>
+                    Please update your temporary password in your Profile & Security page to secure your account.
+                  </AlertDescription>
+                </div>
+                <Link
+                  to="/profile#security"
+                  className="inline-flex h-9 shrink-0 items-center justify-center rounded-xl bg-primary px-3.5 text-xs font-medium text-primary-foreground hover:opacity-90"
+                >
+                  Update Password
+                </Link>
               </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="primary"
-                onClick={() => setPwFormOpen((v) => !v)}
-              >
-                {pwFormOpen ? "Hide form" : "Change password now"}
-              </Button>
-            </div>
-            {pwFormOpen && (
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault()
-                  setPwStatus(null)
-                  setPwSaving(true)
-                  try {
-                    await changePassword(currPw, nextPw)
-                    setCurrPw("")
-                    setNextPw("")
-                    setPwFormOpen(false)
-                  } catch (err) {
-                    setPwStatus(err instanceof Error ? err.message : "Failed to change password.")
-                  } finally {
-                    setPwSaving(false)
-                  }
-                }}
-                className="mt-3 flex flex-wrap items-end gap-2"
-              >
-                <div className="relative w-52">
-                  <Input
-                    type={showPw ? "text" : "password"}
-                    required
-                    value={currPw}
-                    onChange={(e) => setCurrPw(e.target.value)}
-                    placeholder="Current temp password"
-                    className="h-9 pr-8 text-xs"
-                  />
-                </div>
-                <div className="relative w-56">
-                  <Input
-                    type={showPw ? "text" : "password"}
-                    required
-                    minLength={8}
-                    value={nextPw}
-                    onChange={(e) => setNextPw(e.target.value)}
-                    placeholder="New password (min 8 chars)"
-                    className="h-9 pr-8 text-xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPw((v) => !v)}
-                    aria-label={showPw ? "Hide passwords" : "Show passwords"}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  >
-                    {showPw ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                  </button>
-                </div>
-                <Button type="submit" size="sm" variant="primary" disabled={pwSaving}>
-                  {pwSaving ? "Updating..." : "Save new password"}
-                </Button>
-                {pwStatus && <span className="text-xs text-destructive">{pwStatus}</span>}
-              </form>
-            )}
+            </Alert>
           </div>
         )}
 
